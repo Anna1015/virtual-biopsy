@@ -1,0 +1,2398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 牙科双模态标注工具 (高亮增强版)</title>
+    <style>
+        :root {
+            /* 加宽边栏以容纳表格数据 */
+            --sidebar-width: 420px;
+            --primary: #3498db;
+            --bone-green: #27ae60;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            margin: 0;
+            padding: 0;
+            background: #f0f2f5;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: var(--sidebar-width);
+            min-width: 380px;
+            background: white;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #ddd;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+            z-index: 10;
+            height: 100vh;
+        }
+
+        .sidebar-header {
+            padding: 15px;
+            border-bottom: 1px solid #eee;
+            background: #fafafa;
+        }
+
+        .sidebar-header h2 {
+            margin: 0 0 5px 0;
+            font-size: 16px;
+            color: #333;
+        }
+
+        .filter-info {
+            font-size: 11px;
+            color: #e67e22;
+            font-weight: bold;
+            line-height: 1.4;
+        }
+
+        .file-upload-btn {
+            display: inline-block;
+            padding: 10px;
+            background: #2ecc71;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            width: 100%;
+            box-sizing: border-box;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        .file-upload-btn:hover {
+            filter: brightness(1.1);
+        }
+
+        .file-list {
+            max-height: 125px;
+            overflow-y: auto;
+            padding: 0;
+            margin: 0;
+            list-style: none;
+            border-bottom: 2px solid #ddd;
+            flex-shrink: 0;
+        }
+
+        .file-item {
+            padding: 10px 15px;
+            border-bottom: 1px solid #f9f9f9;
+            cursor: pointer;
+            font-size: 13px;
+            color: #333;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .file-item:hover {
+            background-color: #f1f2f6;
+        }
+
+        .file-item.active {
+            background-color: var(--primary);
+            color: white;
+            font-weight: bold;
+        }
+
+        .badge-group {
+            display: flex;
+            gap: 4px;
+        }
+
+        .badge {
+            font-size: 10px;
+            padding: 2px 5px;
+            border-radius: 3px;
+            background: #ddd;
+            color: #555;
+        }
+
+        .active .badge {
+            background: rgba(255,255,255,0.3);
+            color: white;
+        }
+
+        .label-panel {
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            background: #fff;
+            flex-shrink: 0;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 10px;
+            margin: 4px 0;
+            border: none;
+            border-radius: 4px;
+            background: #95a5a6;
+            color: white;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+
+        .btn:hover {
+            filter: brightness(1.1);
+        }
+
+        .btn:disabled {
+            background: #bdc3c7;
+            cursor: not-allowed;
+        }
+
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            background: #1e272e;
+            position: relative;
+        }
+
+        .top-bar {
+            padding: 8px 20px;
+            background: white;
+            border-bottom: 1px solid #ddd;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 5;
+        }
+
+        #status {
+            font-weight: bold;
+            color: #7f8c8d;
+            font-size: 13px;
+            transition: color 0.3s;
+        }
+
+        .viewers-wrapper {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        .viewer-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            z-index: 1;
+        }
+
+        .viewer-title {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            background: rgba(0,0,0,0.6);
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .viewer-canvas {
+            flex: 1;
+            background: linear-gradient(to bottom, #f5f5f5, #e0e0e0);
+            overflow: hidden;
+            position: relative;
+        }
+
+        .selection-box {
+            position: absolute;
+            border: 1px dashed #3498db;
+            background: rgba(52, 152, 219, 0.2);
+            pointer-events: none;
+            display: none;
+            z-index: 100;
+        }
+
+        .control-group {
+            margin-top: 3px;
+            margin-bottom: 3px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .control-group label {
+            font-size: 12px;
+            font-weight: bold;
+            color: #444;
+            display: flex;
+            align-items: center;
+            margin-bottom: 2px;
+            cursor: pointer;
+        }
+
+        .control-group label input {
+            margin-right: 5px;
+            cursor: pointer;
+        }
+
+        .color-radius-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 5px;
+        }
+        .color-radius-group > div {
+            flex: 1;
+        }
+        .color-radius-group label {
+            font-size: 11px;
+            font-weight: bold;
+            color: #666;
+            display: block;
+            margin-bottom: 2px;
+        }
+
+        .mid-panel {
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            border: 2px solid #3498db;
+            border-radius: 8px;
+            padding: 10px 15px;
+            z-index: 50;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            transition: max-height 0.3s ease;
+            max-height: 20px;
+            overflow: hidden;
+            min-width: 180px;
+        }
+        .mid-panel:hover {
+            max-height: 450px;
+        }
+        .mid-panel-title {
+            font-size: 13px;
+            font-weight: bold;
+            color: #2c3e50;
+            margin-bottom: 12px;
+            cursor: default;
+        }
+        .mid-panel-content {
+            display: flex;
+            flex-direction: column;
+        }
+        .mid-panel-content label {
+            font-size: 12px;
+            color: #333;
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+        .mid-panel-content input[type="checkbox"] {
+            margin-right: 8px;
+            cursor: pointer;
+        }
+
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); z-index: 9999;
+            display: none; justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: white; padding: 20px 25px; border-radius: 8px; width: 340px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2); position: relative;
+        }
+        .modal-close {
+            position: absolute; top: 10px; right: 15px; cursor: pointer; font-weight: bold; font-size: 20px; color: #7f8c8d;
+        }
+        .modal-close:hover { color: #e74c3c; }
+
+        .distance-panel {
+            background: #fafafa;
+            border-top: 2px solid #ddd;
+            padding: 12px 15px;
+            display: flex;
+            flex-direction: column;
+            flex: 1; /* 撑满剩余垂直空间 */
+            min-height: 0; /* 保证内部可以滚动 */
+        }
+        .distance-panel-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 13px;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .distance-panel-content {
+            flex: 1;
+            overflow-y: auto;
+            font-size: 12px;
+            color: #333;
+            padding-right: 5px; /* 防止滚动条遮挡 */
+        }
+
+        .eval-row {
+            transition: background-color 0.2s, border-left 0.2s;
+            cursor: pointer;
+        }
+        .eval-row:hover, .eval-row.highlight {
+            background-color: #ffeaa7 !important;
+        }
+
+        /* 悬浮提示框样式 */
+        #point-tooltip {
+            position: absolute;
+            background: rgba(30, 39, 46, 0.9);
+            color: #ecf0f1;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            pointer-events: none;
+            z-index: 9999;
+            display: none;
+            transform: translate(15px, 15px);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.1);
+            white-space: nowrap;
+        }
+        #point-tooltip b {
+            color: #f1c40f;
+        }
+    </style>
+    <script src="https://unpkg.com/fflate@0.8.0"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TrackballControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/PLYLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+</head>
+<body>
+
+<div id="point-tooltip"></div>
+
+<div class="modal-overlay" id="hotkeyModal">
+    <div class="modal-content">
+        <span class="modal-close" onclick="document.getElementById('hotkeyModal').style.display='none'">&times;</span>
+        <h3 style="margin-top:0; margin-bottom:15px; font-size:16px; color:#2c3e50;">⌨️ 交互/快捷键说明</h3>
+        <div style="font-size:13px; line-height:1.8; color:#34495e;">
+            • <b>[ 双击模型 ]</b>：自动聚焦该牙位 (双击空白恢复)<br>
+            • <b>[ M ]</b>：全局切换 旋转 / 标注 模式<br>
+            • <b>[ Z ]</b>：撤销上一步操作<br>
+            • <b>[ Del ]</b>：悬浮点位时删除该标注<br>
+            • <b>[ Shift+左键拖拽 ]</b>：在单侧视图内框选删除
+        </div>
+    </div>
+</div>
+
+<div class="sidebar">
+    <div class="engine-switcher">
+        <select id="globalEngineSelect" onchange="window.location.href=this.value">
+            <option value="index.html">🧠 引擎 A：垂体瘤组学与生化推演</option>
+            <option value="engine_b.html" selected>🦷 引擎 B：口腔 3D 异构模态配准</option>
+        </select>
+    </div>
+
+    <div class="sidebar-header">
+        <button id="btnOpenDir" class="file-upload-btn">📂 选择根目录 (包含 IOS, CBCT 和 npz)</button>
+        <div class="filter-info" style="margin-top: 8px;">
+            自动识别点位类型 (咬合面/龈缘/牙槽嵴/根尖)<br>
+            并自动计算评估指标 (需导入npz及对应牙轴模型)
+        </div>
+    </div>
+    <ul class="file-list" id="fileListContainer"></ul>
+
+    <div class="label-panel">
+        <button class="btn" onclick="document.getElementById('hotkeyModal').style.display='flex'"
+                style="background:#8e44ad; font-size:13px; margin-bottom:10px;">
+            ℹ️ 查看快捷键说明
+        </button>
+
+        <button class="btn" id="btnToggleMode" style="background:#3498db; font-size:13px; margin-bottom:5px;">
+            🔄 当前：旋转模式 (按 M 切换)
+        </button>
+        <button class="btn" id="btnUndo" style="background:#e67e22; margin-top:0;">撤销上一步 (Z)</button>
+
+        <div style="margin: 10px 0 5px 0; padding: 8px; background: #e8f6f3; border-radius: 4px; border: 1px solid #1abc9c;">
+            <label style="font-size: 13px; font-weight: bold; color: #16a085; display: block; margin-bottom: 5px;">🔍 专注模式 [支持双击模型聚焦]:</label>
+            <select id="selToothFocus" style="width: 100%; padding: 6px; border-radius: 4px; border: 1px solid #bdc3c7;" onchange="focusTooth(this.value)">
+                <option value="all">显示全部 (无裁剪)</option>
+            </select>
+        </div>
+
+        <div class="control-group" style="padding: 5px 0; border-bottom: 1px dashed #eee;">
+            <label><input type="checkbox" id="chkIosTooth" checked onchange="updateMeshVisibility()"> 🦷 配准后 IOS</label>
+            <label><input type="checkbox" id="chkCbctTooth" onchange="updateMeshVisibility()"> 🦷 CBCT 牙齿</label>
+            <label><input type="checkbox" id="chkCbctBone" onchange="updateMeshVisibility()"> 💀 CBCT 牙槽骨</label>
+        </div>
+
+        <div class="color-radius-group" style="flex-wrap: wrap;">
+            <div style="flex: 100%;">
+                <label>⭕ 标记圆环半径</label>
+                <input type="range" id="markerRadius" min="0.1" max="1.5" step="0.05" value="0.8" style="width:100%;">
+            </div>
+        </div>
+    </div>
+
+    <div id="distancePanel" class="distance-panel">
+        <div class="distance-panel-title">
+            <span>📊 测距比现代与评价 (d1, d2, d3 规则配对)</span>
+        </div>
+
+        <div id="distancePanelOptions" style="margin-top: 8px; font-weight: normal; font-size: 12px; display: flex; flex-direction: column; gap: 5px; padding-bottom: 6px; border-bottom: 1px solid #ddd;">
+            <label style="cursor: pointer; display: flex; align-items: center;">
+                <input type="checkbox" id="chk-show-matches" checked onchange="updateDistancePanel()" style="margin-right: 5px;">
+                👁️ 3D视图可视化配对连线 (蓝实线:手动, 橙虚线:AI预测)
+            </label>
+            <span style="color:#e67e22; font-size: 11px;">💡 提示：悬浮在表格行上可<b>高亮</b>并放大对应连线与打点。集齐规则表格会自动刷新。</span>
+        </div>
+
+        <div id="distancePanelContent" class="distance-panel-content" style="margin-top: 10px;">
+            暂无匹配数据，请在模型两端打点...
+        </div>
+    </div>
+</div>
+
+<div class="main-content">
+    <div class="top-bar">
+        <div id="currentFileName" style="font-size: 14px; color: #2c3e50; font-weight: bold;">未选择数据组</div>
+        <div id="status">等待载入数据集...</div>
+    </div>
+
+    <div class="mid-panel" id="midPanel">
+        <div class="mid-panel-title">⚙️ 中间结果 (Hover 展开)</div>
+        <div class="mid-panel-content">
+            <label><input type="checkbox" id="chk-ios_crown" onchange="toggleMid('ios_crown', this.checked)"> 🦷 IOS 牙冠 (seg)</label>
+            <label><input type="checkbox" id="chk-ios_gum" onchange="toggleMid('ios_gum', this.checked)"> 🌸 IOS 牙龈 (gum)</label>
+            <div style="height:1px; background:#ddd; margin: 4px 0;"></div>
+            <label><input type="checkbox" id="chk-root" onchange="toggleMid('root', this.checked)"> 🟦 牙根提取</label>
+            <label><input type="checkbox" id="chk-margin" onchange="toggleMid('margin', this.checked)"> ⬛ 边缘线</label>
+            <label><input type="checkbox" id="chk-crown_face" onchange="toggleMid('crown_face', this.checked)"> 🟪 牙冠特征面</label>
+            <label><input type="checkbox" id="chk-root_margin" onchange="toggleMid('root_margin', this.checked)"> 🟩 牙根边缘线</label>
+            <label><input type="checkbox" id="chk-root_apex" onchange="toggleMid('root_apex', this.checked)"> 🔴 牙根尖点</label>
+            <label><input type="checkbox" id="chk-axis" onchange="toggleMid('axis', this.checked)"> 🟡 牙轴 (自动提取作参考)</label>
+        </div>
+    </div>
+
+    <div class="viewers-wrapper">
+        <div class="viewer-container" id="container-main">
+            <div class="viewer-title">配准融合视图 (IOS + CBCT)</div>
+            <div class="viewer-canvas" id="viewerMain">
+                <div class="selection-box" id="selectionBoxMain"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let matchedGroups = [];
+    let currentIndex = -1;
+    let interactionMode = 'rotate';
+    let globalHistory = [];
+    let isDataLoading = false;
+
+    let globalMarkerRadius = 0.8;
+    // 全局保存当前的裁剪平面，以便新添加的标注、连线也能被同步裁剪
+    window.currentClippingPlanes = null;
+
+    const POINT_COLORS = {
+        "咬合面/切缘点": "#FFFF00",
+        "游离龈缘点": "#00FF00",
+        "牙槽嵴顶点": "#FF00FF",
+        "根尖点": "#FF0000",
+        "未知点位": "#00FFFF"
+    };
+
+    const MID_TYPES_CONFIG = {
+        'root': { suffix: '_root.obj', color: 0x1E90FF, opacity: 0.6 },
+        'margin': { suffix: '_margin.obj', color: 0x000000, opacity: 1.0, exclude: ['_root_margin.obj', '_crown.obj'], isWireframe: true },
+        'crown_face': { suffix: '_crown_face.obj', color: 0x9400D3, opacity: 0.8 },
+        'root_margin': { suffix: '_root_margin.obj', color: 0x27ae60, opacity: 1.0, isWireframe: true },
+        'root_apex': { suffix: '_root_apex.obj', color: 0xe74c3c, opacity: 1.0 },
+        'axis': { suffix: '_axis.obj', color: 0xFFD700, opacity: 1.0 },
+        'ios_crown': { exact: 'seg.obj', color: 0xbdc3c7, opacity: 0.9, isSeg: true },
+        'ios_gum': { exact: 'gum_seg.obj', color: 0xe5a5a5, opacity: 0.9 }
+    };
+
+    window.clinicalProbingData = {};
+    window.currentVisualPairs = {};
+
+    window.updateClinicalDiff = function(tooth, type, val, predDist) {
+        if (!window.clinicalProbingData[tooth]) window.clinicalProbingData[tooth] = {};
+        window.clinicalProbingData[tooth][type] = val;
+
+        const diffCell = document.getElementById(`diff-clin-${tooth}-${type}`);
+        if (diffCell) {
+            if (val === '' || isNaN(val)) {
+                diffCell.innerText = '-';
+            } else {
+                const diff = (predDist - parseFloat(val));
+                diffCell.innerText = diff > 0 ? '+' + diff.toFixed(2) : diff.toFixed(2);
+            }
+        }
+    };
+
+    let evalSaveTimeout = null;
+    let currentGroupMidFiles = [];
+    let allMeasurements = [];
+
+    const midMeshes = { root: [], margin: [], crown_face: [], root_margin: [], root_apex: [], axis: [], ios_crown: [], ios_gum: [] };
+
+    const views = {
+        main: {
+            el: document.getElementById('viewerMain'),
+            scene: new THREE.Scene(),
+            camera: new THREE.PerspectiveCamera(45, 1, 0.1, 5000),
+            renderer: new THREE.WebGLRenderer({ antialias: true, alpha: true }),
+            controls: null,
+            modelGroup: new THREE.Group(),
+            markerGroup: new THREE.Group(),
+            midGroup: new THREE.Group(),
+            matchVisGroup: new THREE.Group(),
+            annos: [],
+            selectionBox: document.getElementById('selectionBoxMain'),
+            boxState: { isSelecting: false, startX: 0, startY: 0 },
+            hoveredIdx: -1
+        }
+    };
+
+    const deleteCursorSVG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23e74c3c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3 6 5 6 21 6'%3E%3C/polyline%3E%3Cpath d='M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'%3E%3C/path%3E%3Cline x1='10' y1='11' x2='10' y2='17'%3E%3C/line%3E%3Cline x1='14' y1='11' x2='14' y2='17'%3E%3C/line%3E%3C/svg%3E") 12 12, crosshair`;
+
+    // ===== 内存释放辅助函数 (修复：加入 traverse 递归清理) =====
+    function disposeNode(node) {
+        node.traverse(child => {
+            if (child.geometry) child.geometry.dispose();
+            if (child.material) {
+                if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+                else child.material.dispose();
+            }
+        });
+    }
+
+    function clearThreeGroup(group) {
+        while (group.children.length > 0) {
+            const child = group.children[0];
+            disposeNode(child);
+            group.remove(child);
+        }
+    }
+
+    // ===== 裁剪检测辅助函数 =====
+    function isPointClipped(point) {
+        if (!window.currentClippingPlanes) return false;
+        for (let p of window.currentClippingPlanes) {
+            if (p.distanceToPoint(point) < 0) return true;
+        }
+        return false;
+    }
+
+    // ===== 表格悬浮高亮系统 =====
+    window.highlightPair = function(tooth, type) {
+        const pairKey = `${tooth}_${type}`;
+        const pair = window.currentVisualPairs[pairKey];
+        if (!pair) return;
+
+        [pair.mLine, pair.pLine].forEach(line => {
+            if (line) {
+                line.userData.oldColor = line.material.color.getHex();
+                line.material.color.setHex(0xff0000);
+            }
+        });
+
+        [pair.anno1, pair.anno2].forEach(anno => {
+            if (anno && anno.mesh) {
+                anno.mesh.scale.set(2.5, 2.5, 2.5);
+            }
+        });
+        views['main'].renderer.render(views['main'].scene, views['main'].camera);
+    };
+
+    window.unhighlightPair = function(tooth, type) {
+        const pairKey = `${tooth}_${type}`;
+        const pair = window.currentVisualPairs[pairKey];
+        if (!pair) return;
+
+        [pair.mLine, pair.pLine].forEach(line => {
+            if (line) {
+                if(line.userData.oldColor !== undefined) line.material.color.setHex(line.userData.oldColor);
+            }
+        });
+
+        [pair.anno1, pair.anno2].forEach(anno => {
+            if (anno && anno.mesh) {
+                anno.mesh.scale.set(1.0, 1.0, 1.0);
+            }
+        });
+        views['main'].renderer.render(views['main'].scene, views['main'].camera);
+    };
+    // ===========================
+
+    // ===== 单牙专注模式系统 (OBB分割) =====
+    window.populateToothSelector = function() {
+        let extractedTeeth = new Set();
+        // 从中间件文件名中解析牙位号 (e.g. 11_root.obj)
+        for (const f of currentGroupMidFiles) {
+            let m = f.name.match(/^(\d{2})_/);
+            if (m) extractedTeeth.add(m[1]);
+        }
+        // 从 seg.obj 中解析
+        if (midMeshes['ios_crown'].length > 0) {
+            midMeshes['ios_crown'].forEach(obj => {
+                obj.traverse(c => {
+                    if(c.isMesh && c.userData.toothId && c.userData.toothId !== "Unknown") {
+                        extractedTeeth.add(c.userData.toothId);
+                    }
+                });
+            });
+        }
+
+        let sel = document.getElementById('selToothFocus');
+        if(!sel) return;
+        sel.innerHTML = '<option value="all">显示全部 (无裁剪)</option>';
+        Array.from(extractedTeeth).sort().forEach(id => {
+            sel.innerHTML += `<option value="${id}">🦷 ${id} 号牙</option>`;
+        });
+    };
+
+    window.focusTooth = function(toothId) {
+        const v = views['main'];
+
+        // 收集场景中所有的材质应用裁剪
+        const allMaterials = [];
+        v.modelGroup.traverse(c => { if (c.material) allMaterials.push(c.material); });
+        v.markerGroup.traverse(c => { if (c.material) allMaterials.push(c.material); });
+        v.matchVisGroup.traverse(c => { if (c.material) allMaterials.push(c.material); });
+
+        // ★ 核心修改：在改变焦点前，提取当前相机的确切观察方向
+        let currentDir = new THREE.Vector3().subVectors(v.camera.position, v.controls.target).normalize();
+        if(currentDir.lengthSq() < 0.1) {
+            currentDir.set(0,0,1);
+        }
+
+        if (toothId === 'all') {
+            window.currentClippingPlanes = null;
+            allMaterials.forEach(mat => { mat.clippingPlanes = null; mat.needsUpdate = true; });
+
+            // 恢复视角至全景
+            const box = new THREE.Box3().setFromObject(v.modelGroup);
+            if (!box.isEmpty()) {
+                const center = box.getCenter(new THREE.Vector3());
+                const size = box.getSize(new THREE.Vector3()).length();
+                v.controls.target.copy(center);
+
+                // ★ 保持原有角度，仅顺着视角方向拉远相机距离
+                v.camera.position.copy(center).add(currentDir.multiplyScalar(size * 0.8));
+                v.controls.update();
+            }
+            if (window.updateDistancePanel) window.updateDistancePanel();
+            return;
+        }
+
+        // 强制更新世界矩阵，防止包围盒计算坐标偏移
+        v.scene.updateMatrixWorld(true);
+
+        // 【修复】收集该牙齿相关的 Mesh 对象，避免提取所有顶点导致 OOM
+        let targetMeshes = [];
+        for (let type in midMeshes) {
+            midMeshes[type].forEach(obj => {
+                if (type === 'ios_crown' || type === 'ios_gum') {
+                    obj.traverse(c => {
+                        if (c.isMesh && c.userData && c.userData.toothId == toothId) {
+                            targetMeshes.push(c);
+                        }
+                    });
+                } else {
+                    if (obj.userData && obj.userData.fileName && obj.userData.fileName.startsWith(toothId + '_')) {
+                        obj.traverse(c => {
+                            if ((c.isMesh || c.isLine || c.isLineSegments || c.isPoints) && c.geometry && c.geometry.attributes.position) {
+                                targetMeshes.push(c);
+                            }
+                        });
+                    }
+                }
+            });
+        }
+
+        if (targetMeshes.length === 0) {
+            alert(`未找到牙齿 ${toothId} 的对应中间结果模型，无法进行分割聚焦。`);
+            const sel = document.getElementById('selToothFocus');
+            if(sel) sel.value = 'all';
+            window.focusTooth('all');
+            return;
+        }
+
+        let centerWorld = new THREE.Vector3();
+        let totalPoints = 0;
+        let tempVec = new THREE.Vector3();
+
+        // 第一次遍历：计算几何中心
+        targetMeshes.forEach(c => {
+            let pos = c.geometry.attributes.position;
+            let mat = c.matrixWorld;
+            for(let i=0; i<pos.count; i++) {
+                tempVec.fromBufferAttribute(pos, i).applyMatrix4(mat);
+                centerWorld.add(tempVec);
+                totalPoints++;
+            }
+        });
+        centerWorld.divideScalar(totalPoints);
+
+        // 1. 获取牙轴方向作为局部 Y 轴 (OBB 的主方向)
+        let axisDir = new THREE.Vector3(0, 1, 0);
+        let axisObj = midMeshes['axis'].find(o => o.userData.fileName && o.userData.fileName.startsWith(toothId + '_'));
+        if (axisObj) {
+            axisObj.traverse(c => {
+                if ((c.isLine || c.isLineSegments) && c.geometry && c.geometry.attributes.position) {
+                    let pos = c.geometry.attributes.position;
+                    if (pos.count >= 2) {
+                        let v1 = new THREE.Vector3().fromBufferAttribute(pos, 0).applyMatrix4(c.matrixWorld);
+                        let v2 = new THREE.Vector3().fromBufferAttribute(pos, 1).applyMatrix4(c.matrixWorld);
+                        axisDir.subVectors(v2, v1).normalize();
+                    }
+                }
+            });
+        }
+
+        // 2. 构建局部坐标系 (Basis)
+        let up = axisDir.clone().normalize();
+        let arbitrary = Math.abs(up.y) < 0.9 ? new THREE.Vector3(0,1,0) : new THREE.Vector3(1,0,0);
+        let right = new THREE.Vector3().crossVectors(up, arbitrary).normalize();
+        let forward = new THREE.Vector3().crossVectors(right, up).normalize();
+
+        let matrix = new THREE.Matrix4().makeBasis(right, up, forward);
+        matrix.setPosition(centerWorld); // 将原点设为几何中心
+
+        let inverseMatrix = matrix.clone().invert();
+
+        // 3. 计算局部 Bounding Box (第二次遍历按需转化并扩充 Box3)
+        let localBox = new THREE.Box3();
+        targetMeshes.forEach(c => {
+            let pos = c.geometry.attributes.position;
+            let mat = c.matrixWorld;
+            for(let i=0; i<pos.count; i++) {
+                tempVec.fromBufferAttribute(pos, i).applyMatrix4(mat);
+                tempVec.applyMatrix4(inverseMatrix);
+                localBox.expandByPoint(tempVec);
+            }
+        });
+
+        // 4. 扩大 Bounding Box (留出相邻骨头空间，裁掉相邻牙齿)
+        localBox.min.x -= 0.5; localBox.max.x += 0.5;
+        localBox.min.z -= 4.0; localBox.max.z += 4.0;
+        localBox.min.y -= 8.0; localBox.max.y += 4.0; // 根尖和牙槽骨留出充分空间
+
+        // 5. 构造 6 个裁剪平面 (在世界坐标系下)
+        let planes = [
+            new THREE.Plane(new THREE.Vector3( 1, 0, 0), -localBox.min.x),
+            new THREE.Plane(new THREE.Vector3(-1, 0, 0),  localBox.max.x),
+            new THREE.Plane(new THREE.Vector3( 0, 1, 0), -localBox.min.y),
+            new THREE.Plane(new THREE.Vector3( 0,-1, 0),  localBox.max.y),
+            new THREE.Plane(new THREE.Vector3( 0, 0, 1), -localBox.min.z),
+            new THREE.Plane(new THREE.Vector3( 0, 0,-1),  localBox.max.z)
+        ];
+        planes.forEach(p => p.applyMatrix4(matrix));
+
+        // 保存全局以便新打点可以共享该裁剪设定
+        window.currentClippingPlanes = planes;
+
+        allMaterials.forEach(mat => {
+            mat.clippingPlanes = planes;
+            mat.clipIntersection = false;
+            mat.needsUpdate = true;
+        });
+
+        // 6. 相机移动与聚焦
+        let localCenter = localBox.getCenter(new THREE.Vector3());
+        let targetWorld = localCenter.applyMatrix4(matrix);
+        let size = localBox.getSize(new THREE.Vector3());
+        let maxDim = Math.max(size.x, size.y, size.z);
+
+        v.controls.target.copy(targetWorld);
+
+        // ★ 保持原有角度，不再使用预设夹角偏移，仅根据目标大小顺着视线调整距离
+        let camDist = maxDim * 1.5;
+        v.camera.position.copy(targetWorld).add(currentDir.multiplyScalar(camDist));
+
+        v.controls.update();
+
+        if (window.updateDistancePanel) window.updateDistancePanel();
+    };
+    // ===========================
+
+    // 【修复】安全截取内存块防字节对齐崩溃
+    function parseNpy(buffer) {
+        const view = new DataView(buffer);
+        const magic = new Uint8Array(buffer, 0, 6);
+        if (magic[0] !== 0x93 || magic[1] !== 78) return null;
+
+        const major = view.getUint8(6);
+        let headerLen = major === 1 ? view.getUint16(8, true) : view.getUint32(8, true);
+        let headerOffset = major === 1 ? 10 : 12;
+        const headerStr = new TextDecoder().decode(new Uint8Array(buffer, headerOffset, headerLen));
+        const dataOffset = headerOffset + headerLen;
+
+        const descrMatch = headerStr.match(/'descr':\s*'([^']+)'/);
+        const typeStr = descrMatch ? descrMatch[1].substring(1) : 'f8';
+
+        let data;
+        const safeBuffer = buffer.slice(dataOffset); // 使用 ArrayBuffer.prototype.slice 进行安全拷贝，确保偏移量对齐为 0
+        if (typeStr === 'f8') data = new Float64Array(safeBuffer);
+        else if (typeStr === 'f4') data = new Float32Array(safeBuffer);
+        else if (typeStr === 'i8') data = new BigInt64Array(safeBuffer);
+        else if (typeStr === 'i4') data = new Int32Array(safeBuffer);
+
+        return { data };
+    }
+
+    function renderEvaluationPanel(results) {
+        const panelContent = document.getElementById('distancePanelContent');
+        if(!panelContent) return;
+
+        let allResults = [];
+        for (let tooth in results) {
+            results[tooth].forEach(r => {
+                allResults.push({ tooth: tooth, ...r });
+            });
+        }
+
+        if (allResults.length === 0) {
+            panelContent.innerHTML = '<div style="color: #7f8c8d; text-align: center; padding: 10px;">暂无满足条件的配对数据<br><small>请确保点位类型符合 d1,d2,d3 规则组合</small></div>';
+            return;
+        }
+
+        let groupedResults = {};
+        allResults.forEach(r => {
+            if (!groupedResults[r.tooth]) groupedResults[r.tooth] = [];
+            groupedResults[r.tooth].push(r);
+        });
+
+        let html = '';
+        for (let tooth in groupedResults) {
+            html += `<div style="margin-bottom: 15px; background: #fff; border: 1px solid #ddd; border-radius: 5px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                        <div style="background: #2c3e50; color: white; padding: 5px 10px; font-size: 13px; font-weight: bold;">🦷 ${tooth}</div>
+
+                        <div style="background: #ecf0f1; padding: 3px 10px; font-size: 11px; font-weight: bold; color: #2c3e50; border-bottom: 1px solid #ddd;">📋 测距数值 (mm)</div>
+                        <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 11px;">
+                            <tr style="background: #fdfefe; border-bottom: 1px solid #eee; color:#7f8c8d;">
+                                <th style="padding: 4px; width: 20%;">位点</th>
+                                <th style="padding: 4px; width: 25%;">AI预测值</th>
+                                <th style="padding: 4px; width: 25%;">三维打点值</th>
+                                <th style="padding: 4px; width: 30%;">临床探诊(CPD)</th>
+                            </tr>`;
+
+            groupedResults[tooth].sort((a,b) => a.type.localeCompare(b.type)).forEach(r => {
+                let cpd = window.clinicalProbingData[tooth]?.[r.type] !== undefined ? window.clinicalProbingData[tooth][r.type] : '';
+                let predDistStr = isNaN(r.predDist) ? '-' : r.predDist.toFixed(2);
+
+                html += `<tr class="eval-row" style="border-bottom: 1px solid #f5f5f5;"
+                             onmouseenter="highlightPair('${tooth}', '${r.type}')"
+                             onmouseleave="unhighlightPair('${tooth}', '${r.type}')">
+                            <td style="padding: 4px; font-weight: bold; color:#8e44ad;">${r.type}</td>
+                            <td style="padding: 4px; color:#2980b9; font-weight: bold;">${predDistStr}</td>
+                            <td style="padding: 4px; color:#e67e22; font-weight: bold;">${r.manualDist.toFixed(2)}</td>
+                            <td style="padding: 4px;">
+                                <input type="number" step="0.1" value="${cpd}" placeholder="输入"
+                                    oninput="updateClinicalDiff('${tooth}', '${r.type}', this.value, ${r.predDist})"
+                                    style="width: 45px; font-size: 10px; text-align: center; border: 1px solid #bdc3c7; border-radius: 3px; outline: none;">
+                            </td>
+                         </tr>`;
+            });
+
+            html += `   </table>
+
+                        <div style="background: #e8f8f5; padding: 3px 10px; font-size: 11px; font-weight: bold; color: #16a085; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd;">📊 误差评估指标</div>
+                        <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 11px;">
+                            <tr style="background: #fdfefe; border-bottom: 1px solid #eee; color:#7f8c8d;">
+                                <th style="padding: 4px; width: 16%;">位点</th>
+                                <th style="padding: 4px; width: 21%;">Δ(预测-打点)</th>
+                                <th style="padding: 4px; width: 21%;">Δ(预测-临床)</th>
+                                <th style="padding: 4px; width: 21%;">角度偏差</th>
+                                <th style="padding: 4px; width: 21%;">位置漂移</th>
+                            </tr>`;
+
+            groupedResults[tooth].sort((a,b) => a.type.localeCompare(b.type)).forEach(r => {
+                if(isNaN(r.predDist)) {
+                    html += `<tr class="eval-row" style="border-bottom: 1px solid #f5f5f5;"
+                                 onmouseenter="highlightPair('${tooth}', '${r.type}')"
+                                 onmouseleave="unhighlightPair('${tooth}', '${r.type}')">
+                            <td style="padding: 4px; font-weight: bold; color:#8e44ad;">${r.type}</td>
+                            <td colspan="4" style="padding: 4px; color:#999;">未关联到有效 AI 预测</td>
+                         </tr>`;
+                } else {
+                    let diffPredManual = r.predDist - r.manualDist;
+                    let cpd = window.clinicalProbingData[tooth]?.[r.type] !== undefined ? window.clinicalProbingData[tooth][r.type] : '';
+                    let diffPredClin = (cpd !== '' && !isNaN(cpd)) ? (r.predDist - parseFloat(cpd)).toFixed(2) : '-';
+
+                    let diffManStr = diffPredManual > 0 ? '+' + diffPredManual.toFixed(2) : diffPredManual.toFixed(2);
+                    let diffClinStr = diffPredClin !== '-' && diffPredClin > 0 ? '+' + diffPredClin : diffPredClin;
+
+                    let manColor = Math.abs(diffPredManual) <= 1.0 ? '#27ae60' : (Math.abs(diffPredManual) <= 2.0 ? '#f39c12' : '#e74c3c');
+
+                    html += `<tr class="eval-row" style="border-bottom: 1px solid #f5f5f5;"
+                                 onmouseenter="highlightPair('${tooth}', '${r.type}')"
+                                 onmouseleave="unhighlightPair('${tooth}', '${r.type}')">
+                                <td style="padding: 4px; font-weight: bold; color:#8e44ad;">${r.type}</td>
+                                <td style="padding: 4px; font-weight: bold; color:${manColor};">${diffManStr}</td>
+                                <td style="padding: 4px; font-weight: bold; color:#34495e;" id="diff-clin-${tooth}-${r.type}">${diffClinStr}</td>
+                                <td style="padding: 4px;">${r.angle.toFixed(1)}°</td>
+                                <td style="padding: 4px;">${r.disp.toFixed(2)}</td>
+                             </tr>`;
+                }
+            });
+
+            html += `   </table>
+                     </div>`;
+        }
+
+        panelContent.innerHTML = html;
+    }
+
+    async function saveEvaluationJson(results) {
+        if (currentIndex < 0 || isDataLoading) return;
+        const group = matchedGroups[currentIndex];
+        if (!group || !group.mid || group.mid.length === 0) return;
+
+        const parentHandle = group.mid[0].parentHandle;
+        try {
+            const handle = await parentHandle.getFileHandle('evaluation_results_d_rules.json', { create: true });
+            const writable = await handle.createWritable();
+            await writable.write(JSON.stringify(results, null, 2));
+            await writable.close();
+        } catch (e) { console.error("❌ 保存评估结果失败:", e); }
+    }
+
+    function initViews() {
+        const v = views['main'];
+        v.scene.add(v.modelGroup);
+        v.scene.add(v.markerGroup);
+        v.scene.add(v.midGroup);
+        v.scene.add(v.matchVisGroup);
+
+        v.scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+
+        function addCameraLight(intensity, px, py, pz) {
+            const light = new THREE.DirectionalLight(0xffffff, intensity);
+            light.position.set(px, py, pz);
+            v.camera.add(light);
+            v.camera.add(light.target);
+            light.target.position.set(0, 0, -1);
+        }
+
+        addCameraLight(0.3, 0, 0, 1);
+        addCameraLight(0.3, -1, 0.2, 0.3);
+        addCameraLight(0.3, 1, 0.2, 0.3);
+        addCameraLight(0.3, 0, -1, 0.2);
+
+        v.scene.add(v.camera);
+
+        // 【核心】：允许渲染器使用 Local Clipping Planes
+        v.renderer.localClippingEnabled = true;
+
+        v.el.appendChild(v.renderer.domElement);
+
+        v.controls = new THREE.TrackballControls(v.camera, v.renderer.domElement);
+        v.controls.rotateSpeed = 3.0;
+        v.controls.zoomSpeed = 1.2;
+        v.controls.panSpeed = 0.8;
+        v.controls.staticMoving = true;
+        v.controls.dynamicDampingFactor = 0.3;
+
+        setupInteraction('main');
+
+        onWindowResize();
+        animate();
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        views['main'].controls.update();
+        views['main'].renderer.render(views['main'].scene, views['main'].camera);
+    }
+
+    function onWindowResize() {
+        const v = views['main'];
+        const width = v.el.clientWidth;
+        const height = v.el.clientHeight;
+        if (width === 0 || height === 0) return;
+        v.camera.aspect = width / height;
+        v.camera.updateProjectionMatrix();
+        v.renderer.setSize(width, height);
+        v.controls.handleResize();
+    }
+    window.addEventListener('resize', onWindowResize);
+
+    document.getElementById('btnOpenDir').addEventListener('click', async () => {
+        try {
+            const rootHandle = await window.showDirectoryPicker();
+            setStatus("正在扫描目录并匹配数据...");
+            const rawData = {};
+
+            async function scan(handle, path) {
+                for await (const entry of handle.values()) {
+                    const currentPath = path ? `${path}/${entry.name}` : entry.name;
+                    if (entry.kind === 'directory') {
+                        await scan(entry, currentPath);
+                    } else {
+                        const name = entry.name.toLowerCase();
+                        if (!name.endsWith('.stl') && !name.endsWith('.ply') && !name.endsWith('.obj') && !name.endsWith('.npz')) continue;
+
+                        const parts = currentPath.split('/');
+                        const lowerPath = currentPath.toLowerCase();
+                        const patientName = parts[0];
+
+                        let jaw = '';
+                        if (lowerPath.includes('mandible') || name.includes('lower') || name.includes('_l.')) jaw = 'lower';
+                        if (lowerPath.includes('maxilla') || name.includes('upper') || name.includes('_u.')) jaw = 'upper';
+                        if (!jaw) continue;
+
+                        const key = `${patientName}_${jaw}`;
+                        if (!rawData[key]) {
+                            rawData[key] = {
+                                id: key, patient: patientName, jaw: jaw,
+                                displayName: `${patientName} - ${jaw === 'lower' ? '下颌' : '上颌'}`,
+                                ios: [], cbct: [], mid: []
+                            };
+                        }
+
+                        let type = '';
+                        if (lowerPath.includes('/mid-output/') && name === 'ios.obj') {
+                            type = 'ios';
+                        } else if (lowerPath.includes('/mid-output/') || lowerPath.includes('/output/')) {
+                            type = 'mid';
+                        } else if (lowerPath.includes('/input/') && name.endsWith('.stl')) {
+                            type = 'cbct';
+                        }
+
+                        if (type === 'ios') rawData[key].ios.push({ handle: entry, name: entry.name, parentHandle: handle, path: currentPath });
+                        else if (type === 'cbct') rawData[key].cbct.push({ handle: entry, name: entry.name, parentHandle: handle, path: currentPath });
+                        else if (type === 'mid') rawData[key].mid.push({ handle: entry, name: entry.name, parentHandle: handle, path: currentPath });
+                    }
+                }
+            }
+
+            await scan(rootHandle, "");
+
+            matchedGroups = Object.values(rawData).filter(g => g.ios.length > 0 && g.cbct.length > 0)
+                                  .sort((a, b) => a.displayName.localeCompare(b.displayName));
+
+            if (matchedGroups.length === 0) {
+                alert("未找到匹配的配准数据！");
+                setStatus("就绪");
+                return;
+            }
+
+            renderFileList();
+            switchGroup(0);
+        } catch (e) {
+            if (e.name !== 'AbortError') console.error(e);
+            setStatus("读取失败或被取消");
+        }
+    });
+
+    function renderFileList() {
+        const container = document.getElementById('fileListContainer');
+        container.innerHTML = matchedGroups.map((g, i) => `
+            <li class="file-item ${i === currentIndex ? 'active' : ''}" onclick="switchGroup(${i})">
+                <span>${g.displayName}</span>
+                <span class="badge-group">
+                    <span class="badge">IOS: ${g.length}</span>
+                    <span class="badge">CBCT: ${g.cbct.length}</span>
+                    <span class="badge" style="background:#f39c12">Mid: ${g.mid.length}</span>
+                </span>
+            </li>
+        `).join('');
+    }
+
+    async function switchGroup(index) {
+        if (index < 0 || index >= matchedGroups.length) return;
+        currentIndex = index;
+        renderFileList();
+
+        // 切换组时重置专注模式
+        const selToothFocus = document.getElementById('selToothFocus');
+        if(selToothFocus) selToothFocus.innerHTML = '<option value="all">显示全部 (无裁剪)</option>';
+        window.focusTooth('all');
+
+        const group = matchedGroups[currentIndex];
+        document.getElementById('currentFileName').innerText = group.displayName;
+        setStatus("正在加载双模态数据...");
+
+        const v = views['main'];
+        clearThreeGroup(v.modelGroup);
+        clearThreeGroup(v.markerGroup);
+        clearThreeGroup(v.midGroup);
+
+        v.annos = [];
+        v.hoveredIdx = -1;
+        globalHistory = [];
+        updateUI();
+
+        for(let k in midMeshes) midMeshes[k] = [];
+        currentGroupMidFiles = group.mid || [];
+        allMeasurements = [];
+        window.clinicalProbingData = {};
+
+        ['root', 'margin', 'crown_face', 'root_margin', 'root_apex', 'ios_crown', 'ios_gum', 'axis'].forEach(k => {
+            const el = document.getElementById('chk-' + k);
+            if(el) el.checked = false;
+        });
+
+        try {
+            isDataLoading = true;
+            document.getElementById('distancePanelContent').innerHTML = '正在加载数据...';
+
+            for (const iosFileObj of group.ios) {
+                const fileIOS = await iosFileObj.handle.getFile();
+                iosFileObj.source = 'ios';
+                await loadMeshToView('main', fileIOS, iosFileObj.name, false, iosFileObj);
+            }
+
+            for (const cbctFileObj of group.cbct) {
+                const fileCBCT = await cbctFileObj.handle.getFile();
+                const isBone = cbctFileObj.path.toLowerCase().includes('/bone/');
+                cbctFileObj.source = 'cbct';
+                await loadMeshToView('main', fileCBCT, cbctFileObj.name, isBone, cbctFileObj);
+            }
+
+            setStatus("正在解析参考数据作分类支撑...");
+            await Promise.all(['ios_crown', 'margin', 'crown_face', 'root_margin', 'root_apex'].map(type => toggleMid(type, true, false)));
+            await toggleMid('axis', true, false);
+
+            for (const iosFileObj of group.ios) await loadToothLabels('main', iosFileObj);
+            for (const cbctFileObj of group.cbct) if (!cbctFileObj.path.toLowerCase().includes('/bone/')) await loadToothLabels('main', cbctFileObj);
+
+            for (const f of currentGroupMidFiles) {
+                if (f.name.endsWith('.npz')) {
+                    try {
+                        const file = await f.handle.getFile();
+                        const buf = await file.arrayBuffer();
+                        const unzipped = fflate.unzipSync(new Uint8Array(buf));
+                        const parsed = {};
+
+                        for (const [fname, u8] of Object.entries(unzipped)) {
+                            if (fname.endsWith('.npy')) {
+                                const key = fname.replace('.npy', '');
+                                const alignedBuffer = new Uint8Array(u8).buffer;
+                                parsed[key] = parseNpy(alignedBuffer);
+                            }
+                        }
+
+                        ['d1', 'd2', 'd3'].forEach(type => {
+                            const starts = parsed[`${type}_start`]?.data;
+                            const ends = parsed[`${type}_end`]?.data;
+                            const dists = parsed[`${type}_dist`]?.data;
+                            if (starts && ends && dists) {
+                                const count = dists.length;
+                                for (let i = 0; i < count; i++) {
+                                    allMeasurements.push({
+                                        type: type,
+                                        start: new THREE.Vector3(starts[i*3], starts[i*3+1], starts[i*3+2]),
+                                        end: new THREE.Vector3(ends[i*3], ends[i*3+1], ends[i*3+2]),
+                                        dist: dists[i]
+                                    });
+                                }
+                            }
+                        });
+                    } catch (err) { console.error("解析NPZ出错:", err); }
+                }
+            }
+
+            setStatus("载入完成，就绪", true);
+            isDataLoading = false;
+
+            updateMeshVisibility();
+
+            // 数据解析完成后，自动提取牙位并更新下拉菜单
+            window.populateToothSelector();
+
+        } catch (err) {
+            console.error(err);
+            setStatus("数据解析错误");
+            isDataLoading = false;
+        }
+    }
+
+    window.toggleMid = async function(type, isChecked, makeVisible = true) {
+        if (!isChecked) {
+            midMeshes[type].forEach(m => m.visible = false);
+            return;
+        }
+
+        if (midMeshes[type].length > 0) {
+            midMeshes[type].forEach(m => m.visible = makeVisible);
+            return;
+        }
+
+        const config = MID_TYPES_CONFIG[type];
+        if (!config) return;
+
+        const loader = new THREE.OBJLoader();
+
+        for (const f of currentGroupMidFiles) {
+            const ln = f.name.toLowerCase();
+            let match = false;
+
+            if (config.exact) {
+                match = (ln === config.exact);
+            } else if (config.suffix) {
+                match = ln.endsWith(config.suffix);
+                if (match && config.exclude) {
+                    if (config.exclude.some(exc => ln.endsWith(exc))) match = false;
+                }
+            }
+
+            if (match) {
+                try {
+                    const file = await f.handle.getFile();
+                    const text = await file.text();
+                    const obj = loader.parse(text);
+
+                    obj.userData.fileName = f.name;
+
+                    obj.traverse(child => {
+                        if (child.isMesh) {
+                            if (config.isSeg) {
+                                child.userData = { toothId: child.name || "Unknown", isIosSeg: true };
+                            }
+
+                            if (config.isWireframe) {
+                                child.material = new THREE.MeshBasicMaterial({ color: config.color, wireframe: true });
+                            } else {
+                                child.material = new THREE.MeshStandardMaterial({
+                                    color: config.color,
+                                    transparent: config.opacity < 1.0,
+                                    opacity: config.opacity,
+                                    side: THREE.DoubleSide
+                                });
+                            }
+                        }
+                    });
+
+                    obj.visible = makeVisible;
+                    midMeshes[type].push(obj);
+                    views.main.midGroup.add(obj);
+
+                } catch(err) {
+                    console.error("加载中间 obj 失败:", err);
+                }
+            }
+        }
+    };
+
+    function loadMeshToView(vKey, file, fileName, isBone = false, fileObj = null) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const ext = fileName.split('.').pop().toLowerCase();
+                    let geometries = [];
+
+                    if (ext === 'stl') {
+                        geometries.push(new THREE.STLLoader().parse(e.target.result));
+                    } else if (ext === 'ply') {
+                        geometries.push(new THREE.PLYLoader().parse(e.target.result));
+                    } else if (ext === 'obj') {
+                        const text = new TextDecoder().decode(e.target.result);
+                        const objGroup = new THREE.OBJLoader().parse(text);
+                        objGroup.traverse(child => {
+                            if (child.isMesh) {
+                                const geom = child.geometry.clone();
+                                geom.applyMatrix4(child.matrixWorld);
+                                geometries.push(geom);
+                            }
+                        });
+                    }
+
+                    if(geometries.length > 0) {
+                        geometries.forEach(geometry => {
+                            if (!geometry.attributes.normal) geometry.computeVertexNormals();
+
+                            let material;
+                            const isIOS = fileObj && fileObj.source === 'ios';
+                            const hasColors = geometry.getAttribute('color') !== undefined;
+
+                            let isVisible = true;
+                            let meshColor = 0xffffff;
+
+                            if (isIOS) {
+                                meshColor = hasColors ? 0xffffff : 0xcccccc;
+                                isVisible = document.getElementById('chkIosTooth').checked;
+                            } else {
+                                meshColor = isBone ? 0xd35400 : 0xFFFFFF;
+                                isVisible = document.getElementById(isBone ? 'chkCbctBone' : 'chkCbctTooth').checked;
+                            }
+
+                            material = new THREE.MeshStandardMaterial({
+                                color: meshColor,
+                                vertexColors: isIOS && hasColors,
+                                roughness: isBone ? 0.8 : (isIOS ? 0.4 : 0.15),
+                                metalness: isBone ? 0.0 : (isIOS ? 0.1 : 0.3),
+                                transparent: false,
+                                side: THREE.DoubleSide
+                            });
+
+                            const mesh = new THREE.Mesh(geometry, material);
+
+                            if (fileObj) {
+                                mesh.userData = { source: fileObj.source, isTooth: !isBone, isBone: isBone, isGum: false, fileName: fileName, parentHandle: fileObj.parentHandle };
+                            }
+
+                            mesh.visible = isVisible;
+                            views['main'].modelGroup.add(mesh);
+                        });
+
+                        const box = new THREE.Box3().setFromObject(views['main'].modelGroup);
+                        if (!box.isEmpty()) {
+                            const center = box.getCenter(new THREE.Vector3());
+                            const size = box.getSize(new THREE.Vector3()).length();
+                            views['main'].controls.target.copy(center);
+                            views['main'].camera.position.set(center.x, center.y - size * 0.8, center.z + size * 0.5);
+                            views['main'].controls.update();
+                        }
+                    }
+                    resolve();
+                } catch (err) { reject(err); }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+    }
+
+    window.updateMeshVisibility = function() {
+        const vis = {
+            ios_tooth: document.getElementById('chkIosTooth').checked,
+            cbct_tooth: document.getElementById('chkCbctTooth').checked,
+            cbct_bone: document.getElementById('chkCbctBone').checked,
+        };
+
+        views['main'].modelGroup.children.forEach(c => {
+            if (!c.userData) return;
+            const src = c.userData.source;
+            let key = '';
+            if (src === 'ios') key = 'ios_tooth';
+            if (src === 'cbct') key = c.userData.isBone ? 'cbct_bone' : 'cbct_tooth';
+            if (key) c.visible = vis[key];
+        });
+
+        views['main'].annos.forEach(anno => {
+            if (!anno.userData) return;
+            const src = anno.userData.source;
+
+            if (src === 'ios') {
+                anno.mesh.visible = vis.ios_tooth;
+            } else if (src === 'cbct') {
+                const isBone = anno.userData.isBone;
+                anno.mesh.visible = isBone ? vis.cbct_bone : vis.cbct_tooth;
+            }
+        });
+
+        updateDistancePanel();
+    };
+
+    function getMinDistanceToMid(pos, midType) {
+        let minD = Infinity;
+        const meshes = midMeshes[midType];
+        if (!meshes || meshes.length === 0) return minD;
+
+        meshes.forEach(obj => {
+            obj.traverse(child => {
+                if ((child.isMesh || child.isLine || child.isLineSegments || child.isPoints) && child.geometry && child.geometry.attributes && child.geometry.attributes.position) {
+                    const posArray = child.geometry.attributes.position.array;
+                    const matrix = child.matrixWorld;
+                    const v = new THREE.Vector3();
+                    for (let i = 0; i < posArray.length; i += 3) {
+                        v.set(posArray[i], posArray[i+1], posArray[i+2]).applyMatrix4(matrix);
+                        const d = pos.distanceTo(v);
+                        if (d < minD) minD = d;
+                    }
+                }
+            });
+        });
+        return minD;
+    }
+
+    function autoClassifyPoint(pos, source) {
+        if (source === 'ios') {
+            const dMargin = getMinDistanceToMid(pos, 'margin');
+            const dFace = getMinDistanceToMid(pos, 'crown_face');
+
+            if (dMargin === Infinity && dFace === Infinity) return "咬合面/切缘点";
+            return (dMargin < dFace) ? "游离龈缘点" : "咬合面/切缘点";
+
+        } else if (source === 'cbct') {
+            let bestToothId = null;
+            let globalMinD = Infinity;
+            let toothDistances = {};
+
+            ['root_margin', 'root_apex'].forEach(type => {
+                const meshes = midMeshes[type];
+                if (!meshes) return;
+                meshes.forEach(obj => {
+                    let toothId = obj.userData?.fileName?.split('_')[0];
+                    if(!toothId) return;
+                    if(!toothDistances[toothId]) toothDistances[toothId] = { margin: Infinity, apex: Infinity };
+
+                    let minD = Infinity;
+                    obj.traverse(child => {
+                        if ((child.isMesh || child.isLine || child.isLineSegments || child.isPoints) && child.geometry && child.geometry.attributes && child.geometry.attributes.position) {
+                            const posArray = child.geometry.attributes.position.array;
+                            const matrix = child.matrixWorld;
+                            const v = new THREE.Vector3();
+                            for (let i = 0; i < posArray.length; i += 3) {
+                                v.set(posArray[i], posArray[i+1], posArray[i+2]).applyMatrix4(matrix);
+                                const d = pos.distanceTo(v);
+                                if (d < minD) minD = d;
+                            }
+                        }
+                    });
+
+                    if (type === 'root_margin') toothDistances[toothId].margin = Math.min(toothDistances[toothId].margin, minD);
+                    if (type === 'root_apex') toothDistances[toothId].apex = Math.min(toothDistances[toothId].apex, minD);
+
+                    if (minD < globalMinD) {
+                        globalMinD = minD;
+                        bestToothId = toothId;
+                    }
+                });
+            });
+
+            if (bestToothId && toothDistances[bestToothId]) {
+                const dMargin = toothDistances[bestToothId].margin;
+                const dApex = toothDistances[bestToothId].apex;
+                if (dApex === Infinity && dMargin === Infinity) return "根尖点";
+                return (dApex < dMargin) ? "根尖点" : "牙槽嵴顶点";
+            } else {
+                const dApex = getMinDistanceToMid(pos, 'root_apex');
+                const dRootMargin = getMinDistanceToMid(pos, 'root_margin');
+                if (dApex === Infinity && dRootMargin === Infinity) return "根尖点";
+                return (dApex < dRootMargin) ? "根尖点" : "牙槽嵴顶点";
+            }
+        }
+        return "未知点位";
+    }
+
+    function getPermutations(arr) {
+        if (arr.length <= 1) return [arr];
+        let perms = [];
+        for (let i = 0; i < arr.length; i++) {
+            let rest = arr.slice(0, i).concat(arr.slice(i + 1));
+            let restPerms = getPermutations(rest);
+            for (let j = 0; j < restPerms.length; j++) {
+                perms.push([arr[i]].concat(restPerms[j]));
+            }
+        }
+        return perms;
+    }
+
+    function getClosestAxisVector(targetPos) {
+        let axes = midMeshes['axis'];
+        if (!axes || axes.length === 0) return new THREE.Vector3(0, 0, 1);
+
+        let bestDir = new THREE.Vector3(0, 0, 1);
+        let minDist = Infinity;
+
+        axes.forEach(obj => {
+            obj.traverse(child => {
+                if ((child.isLine || child.isLineSegments) && child.geometry && child.geometry.attributes.position) {
+                    let pos = child.geometry.attributes.position;
+                    for (let i = 0; i < pos.count; i += 2) {
+                        if (i + 1 >= pos.count) break;
+                        let v1 = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(child.matrixWorld);
+                        let v2 = new THREE.Vector3().fromBufferAttribute(pos, i + 1).applyMatrix4(child.matrixWorld);
+                        let mid = v1.clone().add(v2).multiplyScalar(0.5);
+                        let d = mid.distanceTo(targetPos);
+                        if (d < minDist) {
+                            minDist = d;
+                            bestDir = v2.clone().sub(v1).normalize();
+                        }
+                    }
+                }
+            });
+        });
+        return bestDir;
+    }
+
+    function groupAnnotationsByTooth(annos) {
+        let groups = {};
+        annos.forEach(a => {
+            let pos = new THREE.Vector3(...a.pos);
+            let minD = Infinity;
+            let bestToothId = '未关联牙齿';
+
+            const targetMidTypes = ['crown_face', 'margin', 'root_margin', 'root_apex'];
+
+            targetMidTypes.forEach(type => {
+                const meshes = midMeshes[type];
+                if (meshes && meshes.length > 0) {
+                    meshes.forEach(groupObj => {
+                        groupObj.traverse(child => {
+                            if ((child.isMesh || child.isLine || child.isLineSegments || child.isPoints) && child.geometry) {
+                                if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+
+                                let center = new THREE.Vector3();
+                                child.geometry.boundingBox.getCenter(center);
+                                center.applyMatrix4(child.matrixWorld);
+
+                                let d = center.distanceTo(pos);
+                                if (d < minD) {
+                                    minD = d;
+                                    let id = child.name || "";
+                                    if (!id || id.includes('mesh') || id.includes('default')) {
+                                        const fileName = groupObj.userData?.fileName || "";
+                                        id = fileName.split('_')[0];
+                                    }
+
+                                    if (id) bestToothId = id;
+                                }
+                            }
+                        });
+                    });
+                }
+            });
+
+            if (bestToothId === '未关联牙齿' || minD > 12.0) {
+                views['main'].modelGroup.children.forEach(mesh => {
+                    if (mesh.userData && mesh.userData.source === 'cbct' && mesh.userData.isTooth) {
+                        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+                        let center = new THREE.Vector3();
+                        mesh.geometry.boundingBox.getCenter(center);
+                        center.applyMatrix4(mesh.matrixWorld);
+
+                        let d = center.distanceTo(pos);
+                        if (d < minD) {
+                            minD = d;
+                            bestToothId = mesh.userData.fileName.replace(/\.[^/.]+$/, "");
+                        }
+                    }
+                });
+            }
+
+            if (!groups[bestToothId]) groups[bestToothId] = [];
+            groups[bestToothId].push(a);
+        });
+        return groups;
+    }
+
+    // 将辅助函数提至外部，避免在每次调用 updateDistancePanel 时重建
+    function splitBySide(points, refNormal) {
+        let side1 = [], side2 = [];
+        points.forEach(p => {
+            let n = p.normal ? new THREE.Vector3(...p.normal) : new THREE.Vector3(0,0,1);
+            if (n.dot(refNormal) >= 0) side1.push(p);
+            else side2.push(p);
+        });
+        return { side1, side2 };
+    }
+
+    function findBestParallelPairs(arr1, arr2, baseType, startIndex, axisDir, toothId) {
+        if (arr1.length === 0 || arr2.length === 0) return [];
+        let count = Math.min(arr1.length, arr2.length);
+
+        let perms = getPermutations(arr2);
+        let bestPerm = null;
+        let maxScore = -Infinity;
+
+        perms.forEach(p => {
+            let score = 0;
+            for (let i = 0; i < count; i++) {
+                let v1 = new THREE.Vector3(...arr1[i].pos);
+                let v2 = new THREE.Vector3(...p[i].pos);
+                let dir = v2.clone().sub(v1).normalize();
+                score += Math.abs(dir.dot(axisDir));
+            }
+            if (score > maxScore) { maxScore = score; bestPerm = p; }
+        });
+
+        let pairs = [];
+        if (bestPerm) {
+            for (let i = 0; i < count; i++) {
+                pairs.push({
+                    tooth: toothId,
+                    type: `${baseType}-${startIndex + i}`,
+                    baseType: baseType,
+                    pos1: new THREE.Vector3(...arr1[i].pos),
+                    pos2: new THREE.Vector3(...bestPerm[i].pos)
+                });
+            }
+        }
+        return pairs;
+    }
+
+    window.updateDistancePanel = function() {
+        const v = views['main'];
+        const annos = v.annos.filter(a => a.mesh.visible);
+        const chkShowMatches = document.getElementById('chk-show-matches');
+        const showMatches = chkShowMatches ? chkShowMatches.checked : false;
+
+        const content = document.getElementById('distancePanelContent');
+
+        window.currentVisualPairs = {};
+        clearThreeGroup(v.matchVisGroup);
+
+        if (!annos || annos.length < 2) {
+            if(content) content.innerHTML = '<div style="color: #7f8c8d; text-align: center; padding: 10px;">暂无配对数据<br><small>请在模型两端打点</small></div>';
+            return;
+        }
+
+        const grouped = groupAnnotationsByTooth(annos);
+        let manualPairs = [];
+
+        for (let toothId in grouped) {
+            let cluster = grouped[toothId];
+
+            let occ = cluster.filter(a => a.userData.pointType === "咬合面/切缘点");
+            let fgm = cluster.filter(a => a.userData.pointType === "游离龈缘点");
+            let ac  = cluster.filter(a => a.userData.pointType === "牙槽嵴顶点");
+            let apex = cluster.filter(a => a.userData.pointType === "根尖点").map(a => new THREE.Vector3(...a.pos));
+
+            let toothCenter = new THREE.Vector3();
+            cluster.forEach(a => toothCenter.add(new THREE.Vector3(...a.pos)));
+            toothCenter.divideScalar(cluster.length);
+            let axisDir = getClosestAxisVector(toothCenter);
+
+            let refPoint = fgm[0] || occ[0] || ac[0];
+            let refNormal = new THREE.Vector3(0, 1, 0);
+            if (refPoint && refPoint.normal) {
+                refNormal = new THREE.Vector3(...refPoint.normal);
+            }
+
+            let occSplit = splitBySide(occ, refNormal);
+            let fgmSplit = splitBySide(fgm, refNormal);
+            let acSplit  = splitBySide(ac, refNormal);
+
+            let d1Idx = 1;
+            let d1Pairs_S1 = findBestParallelPairs(occSplit.side1, fgmSplit.side1, 'd1', d1Idx, axisDir, toothId);
+            manualPairs.push(...d1Pairs_S1);
+            d1Idx += d1Pairs_S1.length;
+            manualPairs.push(...findBestParallelPairs(occSplit.side2, fgmSplit.side2, 'd1', d1Idx, axisDir, toothId));
+
+            let d2Idx = 1;
+            let d2Pairs_S1 = findBestParallelPairs(fgmSplit.side1, acSplit.side1, 'd2', d2Idx, axisDir, toothId);
+            manualPairs.push(...d2Pairs_S1);
+            d2Idx += d2Pairs_S1.length;
+            manualPairs.push(...findBestParallelPairs(fgmSplit.side2, acSplit.side2, 'd2', d2Idx, axisDir, toothId));
+
+            let acPositions = ac.map(a => new THREE.Vector3(...a.pos));
+            if (acPositions.length > 0 && apex.length > 0) {
+                acPositions.forEach((acPoint, idx) => {
+                    let bestApex = null;
+                    let maxParallelism = -Infinity;
+
+                    apex.forEach(ap => {
+                        let lineDir = ap.clone().sub(acPoint).normalize();
+                        let parallelism = Math.abs(lineDir.dot(axisDir));
+                        if (parallelism > maxParallelism) {
+                            maxParallelism = parallelism;
+                            bestApex = ap;
+                        }
+                    });
+
+                    if (bestApex) {
+                        manualPairs.push({ tooth: toothId, type: `d3-${idx+1}`, baseType: 'd3', pos1: acPoint, pos2: bestApex });
+                    }
+                });
+            }
+        }
+
+        let results = {};
+
+        const focusSelect = document.getElementById('selToothFocus');
+        const currentFocus = focusSelect ? focusSelect.value : 'all';
+
+        manualPairs.forEach(mp => {
+            let bestPred = null;
+            let minDist = Infinity;
+
+            allMeasurements.forEach(pred => {
+                if (pred.type === mp.baseType) {
+                    let mpMid = new THREE.Vector3().addVectors(mp.pos1, mp.pos2).multiplyScalar(0.5);
+                    let predMid = new THREE.Vector3().addVectors(pred.start, pred.end).multiplyScalar(0.5);
+                    let d = mpMid.distanceTo(predMid);
+                    if (d < minDist) { minDist = d; bestPred = pred; }
+                }
+            });
+
+            let manualDist = mp.pos1.distanceTo(mp.pos2);
+            let predDist = NaN;
+            let angleDeg = NaN;
+            let avgDisp = NaN;
+            let mStart = null, mEnd = null;
+
+            if (bestPred && minDist < 15.0) {
+                predDist = bestPred.dist;
+
+                let distNormal = mp.pos1.distanceTo(bestPred.start) + mp.pos2.distanceTo(bestPred.end);
+                let distReverse = mp.pos1.distanceTo(bestPred.end) + mp.pos2.distanceTo(bestPred.start);
+
+                mStart = distNormal < distReverse ? bestPred.start : bestPred.end;
+                mEnd = distNormal < distReverse ? bestPred.end : bestPred.start;
+
+                let manualDir = new THREE.Vector3().subVectors(mp.pos2, mp.pos1).normalize();
+                let predDir = new THREE.Vector3().subVectors(mEnd, mStart).normalize();
+
+                angleDeg = Math.acos(Math.min(1.0, Math.abs(manualDir.dot(predDir)))) * (180 / Math.PI);
+                avgDisp = (mp.pos1.distanceTo(mStart) + mp.pos2.distanceTo(mEnd)) / 2;
+            }
+
+            if (!results[mp.tooth]) results[mp.tooth] = [];
+            results[mp.tooth].push({
+                type: mp.type,
+                predDist: predDist,
+                manualDist: manualDist,
+                angle: angleDeg,
+                disp: avgDisp
+            });
+
+            if (!window.currentVisualPairs[`${mp.tooth}_${mp.type}`]) {
+                window.currentVisualPairs[`${mp.tooth}_${mp.type}`] = { mLine: null, pLine: null, anno1: null, anno2: null };
+            }
+            let vPair = window.currentVisualPairs[`${mp.tooth}_${mp.type}`];
+            vPair.anno1 = v.annos.find(a => new THREE.Vector3(...a.pos).distanceTo(mp.pos1) < 0.001);
+            vPair.anno2 = v.annos.find(a => new THREE.Vector3(...a.pos).distanceTo(mp.pos2) < 0.001);
+
+            if (showMatches && (currentFocus === 'all' || mp.tooth === currentFocus)) {
+                let toothCenter = new THREE.Vector3();
+                if (grouped[mp.tooth] && grouped[mp.tooth].length > 0) {
+                    grouped[mp.tooth].forEach(a => toothCenter.add(new THREE.Vector3(...a.pos)));
+                    toothCenter.divideScalar(grouped[mp.tooth].length);
+                }
+
+                let n1 = new THREE.Vector3(0,0,1);
+                if (vPair.anno1 && vPair.anno1.normal) {
+                    n1.set(...vPair.anno1.normal).normalize();
+                } else {
+                    n1.subVectors(mp.pos1, toothCenter).normalize();
+                }
+                if (n1.dot(new THREE.Vector3().subVectors(mp.pos1, toothCenter)) < 0) n1.negate();
+
+                let n2 = new THREE.Vector3(0,0,1);
+                if (vPair.anno2 && vPair.anno2.normal) {
+                    n2.set(...vPair.anno2.normal).normalize();
+                } else {
+                    n2.subVectors(mp.pos2, toothCenter).normalize();
+                }
+                if (n2.dot(new THREE.Vector3().subVectors(mp.pos2, toothCenter)) < 0) n2.negate();
+
+                let dist = mp.pos1.distanceTo(mp.pos2);
+                let bulgeFactor = 0.45;
+
+                let cp1 = mp.pos1.clone().add(n1.clone().multiplyScalar(dist * bulgeFactor));
+                let cp2 = mp.pos2.clone().add(n2.clone().multiplyScalar(dist * bulgeFactor));
+
+                const curve = new THREE.CubicBezierCurve3(mp.pos1, cp1, cp2, mp.pos2);
+                const points = curve.getPoints(30);
+
+                const manualGeo = new THREE.BufferGeometry().setFromPoints(points);
+                const manualMat = new THREE.LineBasicMaterial({ color: 0x3498db, linewidth: 3 });
+                // 将当前全局裁剪应用到连线
+                if (window.currentClippingPlanes) {
+                    manualMat.clippingPlanes = window.currentClippingPlanes;
+                    manualMat.clipIntersection = false;
+                }
+                const manualLine = new THREE.Line(manualGeo, manualMat);
+
+                v.matchVisGroup.add(manualLine);
+                vPair.mLine = manualLine;
+
+                if (mStart && mEnd) {
+                    let predDist = mStart.distanceTo(mEnd);
+                    let p_cp1 = mStart.clone().add(n1.clone().multiplyScalar(predDist * bulgeFactor));
+                    let p_cp2 = mEnd.clone().add(n2.clone().multiplyScalar(predDist * bulgeFactor));
+
+                    const pCurve = new THREE.CubicBezierCurve3(mStart, p_cp1, p_cp2, mEnd);
+                    const pPoints = pCurve.getPoints(30);
+
+                    const predGeo = new THREE.BufferGeometry().setFromPoints(pPoints);
+                    const predMat = new THREE.LineDashedMaterial({ color: 0xf39c12, linewidth: 3, dashSize: 0.5, gapSize: 0.2 });
+                    // 将当前全局裁剪应用到连线
+                    if (window.currentClippingPlanes) {
+                        predMat.clippingPlanes = window.currentClippingPlanes;
+                        predMat.clipIntersection = false;
+                    }
+                    const predLine = new THREE.Line(predGeo, predMat);
+                    predLine.computeLineDistances();
+
+                    v.matchVisGroup.add(predLine);
+                    vPair.pLine = predLine;
+                }
+            }
+        });
+
+        let panelResults = {};
+        if (currentFocus !== 'all') {
+            if (results[currentFocus]) panelResults[currentFocus] = results[currentFocus];
+        } else {
+            panelResults = results;
+        }
+
+        renderEvaluationPanel(panelResults);
+
+        if (evalSaveTimeout) clearTimeout(evalSaveTimeout);
+        evalSaveTimeout = setTimeout(() => {
+            saveEvaluationJson(results);
+        }, 1500);
+    }
+
+    function setupInteraction(vKey) {
+        const v = views[vKey];
+        const dom = v.renderer.domElement;
+
+        // 【新增功能】 双击进入对应牙齿的专注模式
+        dom.addEventListener('dblclick', (e) => {
+            if (e.button !== 0) return;
+
+            const rect = dom.getBoundingClientRect();
+            const mouse = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(mouse, v.camera);
+
+            const checkObjects = [...v.modelGroup.children, ...v.midGroup.children].filter(c => c.visible);
+            const hits = raycaster.intersectObjects(checkObjects, true);
+
+            let validHitPoint = null;
+            // 过滤被裁剪面剪掉的不可见部分
+            for (let i = 0; i < hits.length; i++) {
+                if (!isPointClipped(hits[i].point)) {
+                    validHitPoint = hits[i].point;
+                    break;
+                }
+            }
+
+            const sel = document.getElementById('selToothFocus');
+            if(!sel) return;
+
+            if (validHitPoint) {
+                let minD = Infinity;
+                let bestToothId = null;
+
+                // 优先检查 ios_crown 以获取更精确的分割ID
+                if (midMeshes['ios_crown'] && midMeshes['ios_crown'].length > 0) {
+                    midMeshes['ios_crown'].forEach(groupObj => {
+                        groupObj.traverse(child => {
+                            if (child.isMesh && child.userData && child.userData.toothId && child.userData.toothId !== "Unknown") {
+                                if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+                                let center = new THREE.Vector3();
+                                child.geometry.boundingBox.getCenter(center);
+                                center.applyMatrix4(child.matrixWorld);
+                                let d = center.distanceTo(validHitPoint);
+                                if (d < minD) {
+                                    minD = d;
+                                    bestToothId = child.userData.toothId;
+                                }
+                            }
+                        });
+                    });
+                }
+
+                // fallback 检查其他中间结果模型找对应的前缀 ID
+                const targetMidTypes = ['crown_face', 'margin', 'root_margin', 'root_apex'];
+                targetMidTypes.forEach(type => {
+                    const meshes = midMeshes[type];
+                    if (meshes && meshes.length > 0) {
+                        meshes.forEach(groupObj => {
+                            groupObj.traverse(child => {
+                                if ((child.isMesh || child.isLine || child.isLineSegments || child.isPoints) && child.geometry) {
+                                    if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+                                    let center = new THREE.Vector3();
+                                    child.geometry.boundingBox.getCenter(center);
+                                    center.applyMatrix4(child.matrixWorld);
+                                    let d = center.distanceTo(validHitPoint);
+                                    if (d < minD) {
+                                        minD = d;
+                                        let id = child.name || "";
+                                        if (!id || id.includes('mesh') || id.includes('default')) {
+                                            const fileName = groupObj.userData?.fileName || "";
+                                            id = fileName.split('_')[0];
+                                        }
+                                        if (id && /^\d+$/.test(id)) {
+                                            bestToothId = id;
+                                        }
+                                    }
+                                }
+                            });
+                        });
+                    }
+                });
+
+                if (bestToothId && minD < 15.0) {
+                    if (sel.value === bestToothId) {
+                        // 如果已经聚焦该牙齿，双击取消聚焦
+                        sel.value = 'all';
+                        window.focusTooth('all');
+                    } else {
+                        // 聚焦到该牙齿
+                        sel.value = bestToothId;
+                        window.focusTooth(bestToothId);
+                    }
+                } else {
+                    if (sel.value !== 'all') {
+                        sel.value = 'all';
+                        window.focusTooth('all');
+                    }
+                }
+            } else {
+                // 点击空白处，自动退回全景
+                if (sel.value !== 'all') {
+                    sel.value = 'all';
+                    window.focusTooth('all');
+                }
+            }
+        });
+
+        dom.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+
+            if (e.shiftKey) {
+                e.stopPropagation();
+                v.boxState.isSelecting = true;
+                const rect = dom.getBoundingClientRect();
+                v.boxState.startX = e.clientX - rect.left;
+                v.boxState.startY = e.clientY - rect.top;
+
+                v.selectionBox.style.display = 'block';
+                v.selectionBox.style.left = v.boxState.startX + 'px';
+                v.selectionBox.style.top = v.boxState.startY + 'px';
+                v.selectionBox.style.width = '0px';
+                v.selectionBox.style.height = '0px';
+
+                v.controls.enabled = false;
+                return;
+            }
+
+            if (interactionMode === 'annotate') {
+                const rect = dom.getBoundingClientRect();
+                const mouse = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+                const raycaster = new THREE.Raycaster();
+                raycaster.setFromCamera(mouse, v.camera);
+
+                const visibleTeeth = v.modelGroup.children.filter(c => c.visible && c.userData && c.userData.isTooth);
+                const hits = raycaster.intersectObjects(visibleTeeth);
+
+                // 检查命中点是否被 Clipping Planes 裁剪
+                let validHit = null;
+                for (let i = 0; i < hits.length; i++) {
+                    if (!isPointClipped(hits[i].point)) {
+                        validHit = hits[i];
+                        break;
+                    }
+                }
+
+                if (validHit) {
+                    const hit = validHit;
+                    const normalMatrix = new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld);
+
+                    let baseNormal = hit.normal ? hit.normal : hit.face.normal;
+                    let worldNormal = baseNormal.clone().applyMatrix3(normalMatrix).normalize();
+
+                    const viewDir = new THREE.Vector3().subVectors(v.camera.position, hit.point).normalize();
+                    if (worldNormal.dot(viewDir) < 0) {
+                        worldNormal.negate();
+                    }
+
+                    addMarker(vKey, hit.point.clone(), hit.object.userData, true, true, worldNormal);
+
+                    const newIdx = v.annos.length - 1;
+                    const newAnno = v.annos[newIdx];
+                    v.hoveredIdx = newIdx;
+
+                    clearHighlight(vKey);
+                    const el = document.getElementById(`anno-item-main-${newIdx}`);
+                    if (el) {
+                        el.classList.add('highlight');
+                        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
+                    v.el.style.cursor = deleteCursorSVG;
+
+                    let currentToothId = "未知牙齿";
+                    const grouped = groupAnnotationsByTooth(v.annos);
+                    for (let toothId in grouped) {
+                        if (grouped[toothId].includes(newAnno)) {
+                            currentToothId = toothId;
+                            break;
+                        }
+                    }
+
+                    const tooltip = document.getElementById('point-tooltip');
+                    tooltip.innerHTML = `🦷 牙位: <b>${currentToothId}</b><br>🎯 类别: <b>${newAnno.userData.pointType}</b>`;
+                    tooltip.style.display = 'block';
+                    tooltip.style.left = e.clientX + 'px';
+                    tooltip.style.top = e.clientY + 'px';
+                }
+            }
+        }, true);
+
+        dom.addEventListener('pointermove', (e) => {
+            const rect = dom.getBoundingClientRect();
+            const tooltip = document.getElementById('point-tooltip');
+
+            if (v.boxState.isSelecting) {
+                tooltip.style.display = 'none';
+                const currentX = e.clientX - rect.left;
+                const currentY = e.clientY - rect.top;
+                const minX = Math.min(v.boxState.startX, currentX);
+                const maxX = Math.max(v.boxState.startX, currentX);
+                const minY = Math.min(v.boxState.startY, currentY);
+                const maxY = Math.max(v.boxState.startY, currentY);
+
+                v.selectionBox.style.left = minX + 'px';
+                v.selectionBox.style.top = minY + 'px';
+                v.selectionBox.style.width = (maxX - minX) + 'px';
+                v.selectionBox.style.height = (maxY - minY) + 'px';
+                return;
+            }
+
+            if (e.buttons > 0) return;
+
+            const mouse = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+            const ray = new THREE.Raycaster();
+            ray.setFromCamera(mouse, v.camera);
+
+            const visibleModels = v.modelGroup.children.filter(m => m.visible);
+            const checkObjects = [...v.markerGroup.children, ...visibleModels];
+
+            const hits = ray.intersectObjects(checkObjects, true);
+
+            document.querySelectorAll('.eval-row.highlight').forEach(el => el.classList.remove('highlight'));
+
+            let hitAnnoIdx = -1;
+            let validHit = null;
+
+            for (let i = 0; i < hits.length; i++) {
+                if (!isPointClipped(hits[i].point)) {
+                    validHit = hits[i];
+                    break;
+                }
+            }
+
+            if (validHit) {
+                let hitObject = validHit.object;
+                if (hitObject.parent && hitObject.parent.type === 'Group') {
+                    hitAnnoIdx = v.annos.findIndex(a => a.mesh === hitObject.parent);
+                }
+            }
+
+            if (hitAnnoIdx !== -1) {
+                if (hitAnnoIdx !== v.hoveredIdx) {
+                    clearHighlight(vKey);
+                    const el = document.getElementById(`anno-item-main-${hitAnnoIdx}`);
+                    if (el) {
+                        el.classList.add('highlight');
+                        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
+                    v.hoveredIdx = hitAnnoIdx;
+                    v.el.style.cursor = deleteCursorSVG;
+
+                    const anno = v.annos[hitAnnoIdx];
+                    let currentToothId = "未知牙齿";
+                    const grouped = groupAnnotationsByTooth(v.annos);
+                    for (let toothId in grouped) {
+                        if (grouped[toothId].includes(anno)) {
+                            currentToothId = toothId;
+                            break;
+                        }
+                    }
+
+                    tooltip.innerHTML = `🦷 牙位: <b>${currentToothId}</b><br>🎯 类别: <b>${anno.userData.pointType}</b>`;
+                    tooltip.style.display = 'block';
+                }
+
+                if (v.hoveredIdx !== -1) {
+                    tooltip.style.left = e.clientX + 'px';
+                    tooltip.style.top = e.clientY + 'px';
+                }
+
+            } else {
+                if (v.hoveredIdx !== -1) {
+                    clearHighlight(vKey);
+                    v.hoveredIdx = -1;
+                    v.el.style.cursor = interactionMode === 'rotate' ? 'default' : 'crosshair';
+                    tooltip.style.display = 'none';
+                }
+            }
+        });
+
+        window.addEventListener('pointerup', (e) => {
+            if (v.boxState.isSelecting) {
+                v.boxState.isSelecting = false;
+                v.selectionBox.style.display = 'none';
+                v.controls.enabled = (interactionMode === 'rotate');
+
+                const rect = dom.getBoundingClientRect();
+                const boxRect = {
+                    left: parseFloat(v.selectionBox.style.left),
+                    top: parseFloat(v.selectionBox.style.top),
+                    right: parseFloat(v.selectionBox.style.left) + parseFloat(v.selectionBox.style.width),
+                    bottom: parseFloat(v.selectionBox.style.top) + parseFloat(v.selectionBox.style.height)
+                };
+
+                let toDelete = [];
+                v.annos.forEach((anno, index) => {
+                    if (!anno.mesh.visible) return;
+
+                    const pos = anno.mesh.position.clone();
+                    pos.project(v.camera);
+                    const x = (pos.x * 0.5 + 0.5) * rect.width;
+                    const y = (-pos.y * 0.5 + 0.5) * rect.height;
+
+                    if (x >= boxRect.left && x <= boxRect.right && y >= boxRect.top && y <= boxRect.bottom) {
+                        toDelete.push(index);
+                    }
+                });
+
+                if (toDelete.length > 0) {
+                    const deletedItems = [];
+                    toDelete.sort((a, b) => b - a).forEach(idx => {
+                        const item = v.annos[idx];
+                        deletedItems.push({ pos: item.pos, normal: item.normal, userData: item.userData });
+                        v.markerGroup.remove(item.mesh);
+                        v.annos.splice(idx, 1);
+                    });
+
+                    globalHistory.push({ view: vKey, action: 'batch_delete', items: deletedItems });
+                    v.hoveredIdx = -1;
+                    v.el.style.cursor = interactionMode === 'rotate' ? 'default' : 'crosshair';
+                    updateUI();
+                    triggerSave(vKey, deletedItems);
+                }
+            }
+        });
+    }
+
+    function addMarker(vKey, pos, userData, save = true, record = true, normal = null, loadedType = null) {
+        const v = views[vKey];
+
+        const pointType = loadedType || autoClassifyPoint(pos, userData.source);
+        const hexColor = POINT_COLORS[pointType] || POINT_COLORS["未知点位"];
+        const color = new THREE.Color(hexColor);
+
+        const markerObj = new THREE.Group();
+        markerObj.position.copy(pos);
+
+        if (normal) {
+            const upZ = new THREE.Vector3(0, 0, 1);
+            markerObj.quaternion.setFromUnitVectors(upZ, normal);
+        }
+
+        const material = new THREE.MeshBasicMaterial({ color: color });
+        // 【关键】：让标记点跟随 OBB 专注模式被裁剪
+        if (window.currentClippingPlanes) {
+            material.clippingPlanes = window.currentClippingPlanes;
+            material.clipIntersection = false;
+        }
+
+        const ringGeo = new THREE.TorusGeometry(globalMarkerRadius, 0.15, 12, 24);
+        const ring = new THREE.Mesh(ringGeo, material);
+        const dotGeo = new THREE.SphereGeometry(0.2, 16, 16);
+        const dot = new THREE.Mesh(dotGeo, material);
+
+        markerObj.add(ring);
+        markerObj.add(dot);
+        v.markerGroup.add(markerObj);
+
+        const enhancedUserData = { ...userData, pointType: pointType };
+        const normalArray = normal ? [normal.x, normal.y, normal.z] : null;
+
+        const annoObj = { pos: [pos.x, pos.y, pos.z], normal: normalArray, mesh: markerObj, userData: enhancedUserData };
+        v.annos.push(annoObj);
+
+        if (record) globalHistory.push({ view: vKey, action: 'add', anno: annoObj });
+        if (save) { updateUI(); triggerSave(vKey, [annoObj]); }
+    }
+
+    window.deleteAnno = (vKey, idx, record = true) => {
+        const v = views[vKey];
+        if (idx < 0 || idx >= v.annos.length) return;
+        const item = v.annos[idx];
+
+        if (record) globalHistory.push({ view: vKey, action: 'delete', data: { pos: item.pos, normal: item.normal, userData: item.userData } });
+
+        v.markerGroup.remove(item.mesh);
+        v.annos.splice(idx, 1);
+        v.hoveredIdx = -1;
+        v.el.style.cursor = interactionMode === 'rotate' ? 'default' : 'crosshair';
+
+        updateUI();
+        triggerSave(vKey, [item]);
+    };
+
+    window.performUndo = () => {
+        if (globalHistory.length === 0) return;
+        const last = globalHistory.pop();
+
+        if (last.action === 'add') {
+            const idx = views[last.view].annos.indexOf(last.anno);
+            if (idx !== -1) deleteAnno(last.view, idx, false);
+        } else if (last.action === 'delete') {
+            const d = last.data;
+            const norm = d.normal ? new THREE.Vector3(...d.normal) : null;
+            addMarker(last.view, new THREE.Vector3(...d.pos), d.userData, true, false, norm, d.userData.pointType);
+        } else if (last.action === 'batch_delete') {
+            last.items.forEach(d => {
+                const norm = d.normal ? new THREE.Vector3(...d.normal) : null;
+                addMarker(last.view, new THREE.Vector3(...d.pos), d.userData, false, false, norm, d.userData.pointType);
+            });
+            updateUI();
+            triggerSave(last.view, last.items);
+        }
+    };
+
+    function clearHighlight(vKey) {
+        const el = document.getElementById(`anno-item-main-${views[vKey].hoveredIdx}`);
+        if (el) el.classList.remove('highlight');
+    }
+
+    function toggleMode() {
+        interactionMode = interactionMode === 'rotate' ? 'annotate' : 'rotate';
+        const indicator = document.getElementById('btnToggleMode');
+
+        const v = views['main'];
+        v.controls.enabled = (interactionMode === 'rotate');
+        if (interactionMode === 'rotate') {
+            v.el.style.cursor = 'default';
+            clearHighlight('main');
+            v.hoveredIdx = -1;
+        } else {
+            v.el.style.cursor = 'crosshair';
+        }
+
+        if (interactionMode === 'rotate') {
+            indicator.innerText = '🔄 当前：旋转模式 (按 M 切换)';
+            indicator.style.background = '#3498db';
+        } else {
+            indicator.innerText = '🎯 当前：标注模式 (按 M 切换)';
+            indicator.style.background = '#e74c3c';
+        }
+    }
+
+    function updateUI() {
+        document.getElementById('btnUndo').disabled = globalHistory.length === 0;
+        updateDistancePanel();
+    }
+
+    function setStatus(text, autoClear = false) {
+        const el = document.getElementById('status');
+        el.innerText = text;
+        if (autoClear) {
+            el.style.color = '#2ecc71';
+            setTimeout(() => { el.style.color = '#7f8c8d'; el.innerText = "就绪"; }, 2000);
+        } else {
+            el.style.color = '#7f8c8d';
+        }
+    }
+
+    // 【修复】改为 async，并串行执行文件保存，防止系统锁竞争报错
+    async function triggerSave(vKey, affectedItems) {
+        const targets = [];
+        affectedItems.forEach(d => {
+            if (d.userData && d.userData.fileName) {
+                const key = d.userData.source + '|' + d.userData.fileName;
+                if (!targets.some(t => t.key === key)) {
+                    targets.push({ key, source: d.userData.source, fileName: d.userData.fileName, parentHandle: d.userData.parentHandle });
+                }
+            }
+        });
+        for (const t of targets) {
+            await saveToothJson(vKey, t.fileName, t.source, t.parentHandle);
+        }
+    }
+
+    async function saveToothJson(vKey, fileName, source, parentHandle) {
+        const toothAnnos = views[vKey].annos
+            .filter(a => a.userData && a.userData.fileName === fileName && a.userData.source === source)
+            .map(a => ({ pos: a.pos, normal: a.normal, type: a.userData.pointType }));
+
+        const jsonName = fileName.replace(/\.[^/.]+$/, "") + ".json";
+        try {
+            if (toothAnnos.length === 0) {
+                try { await parentHandle.removeEntry(jsonName); } catch(e){}
+            } else {
+                const handle = await parentHandle.getFileHandle(jsonName, { create: true });
+                const writable = await handle.createWritable();
+                await writable.write(JSON.stringify(toothAnnos, null, 2));
+                await writable.close();
+            }
+            setStatus(`💾 标签已同步保存`, true);
+        } catch (e) { console.error("保存 JSON 失败:", e); }
+    }
+
+    async function loadToothLabels(vKey, fileObj) {
+        const jsonName = fileObj.name.replace(/\.[^/.]+$/, "") + ".json";
+        try {
+            const handle = await fileObj.parentHandle.getFileHandle(jsonName);
+            const text = await (await handle.getFile()).text();
+            let data = JSON.parse(text);
+
+            if (data.annotations) data = data.annotations;
+
+            data.forEach(item => {
+                const norm = item.normal ? new THREE.Vector3(...item.normal) : null;
+                addMarker(vKey, new THREE.Vector3(...item.pos), { fileName: fileObj.name, parentHandle: fileObj.parentHandle, isTooth: true, source: fileObj.source }, false, false, norm, item.type);
+            });
+            updateUI();
+        } catch (e) {
+            // 没有 JSON 标签文件时静默处理
+        }
+    }
+
+    function updateAllMarkersStyle() {
+        views['main'].annos.forEach(anno => {
+            const ring = anno.mesh.children[0];
+            if (ring.geometry) ring.geometry.dispose();
+            ring.geometry = new THREE.TorusGeometry(globalMarkerRadius, 0.15, 12, 24);
+        });
+    }
+
+    document.getElementById('btnToggleMode').addEventListener('click', toggleMode);
+    document.getElementById('btnUndo').addEventListener('click', performUndo);
+
+    document.getElementById('markerRadius').addEventListener('input', (e) => {
+        globalMarkerRadius = parseFloat(e.target.value);
+        updateAllMarkersStyle();
+    });
+
+    window.addEventListener('keydown', e => {
+        const k = e.key.toLowerCase();
+
+        // 【修复核心】：精细化判定。只在真正需要打字的输入框 (text, number) 聚焦时才屏蔽快捷键
+        // 放行 checkbox (复选框)、range (滑块)、radio (单选) 等交互组件
+        const active = document.activeElement;
+        if (active.tagName === 'INPUT' && (active.type === 'text' || active.type === 'number')) {
+            return;
+        }
+
+        if (k === 'm') {
+            e.preventDefault(); // 防止按键触发浏览器的其他默认行为
+            toggleMode();
+        }
+        if (k === 'z') {
+            e.preventDefault();
+            performUndo();
+        }
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+            if (views['main'].hoveredIdx !== -1) {
+                deleteAnno('main', views['main'].hoveredIdx);
+                document.getElementById('point-tooltip').style.display = 'none';
+            }
+        }
+    });
+
+    initViews();
+
+</script>
+</body>
+</html>
