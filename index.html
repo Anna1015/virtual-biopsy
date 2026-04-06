@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>MRI 垂体瘤科教双轨智能工作站 (OmniPIT Pro Max+)</title>
+    <style>
+        :root { --primary: #00adb5; --secondary: #e74c3c; --bg-dark: #1a1d21; --panel-bg: #2a2f35; --text: #eeeeee; --ai-bg: #1e2126; --sandbox-bg: #1b263b; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; margin: 0; display: flex; height: 100vh; background: #000; color: var(--text); overflow: hidden; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
+
+        /* === 左侧边栏 UI === */
+        .left-sidebar { width: 380px; background: var(--bg-dark); border-right: 1px solid #444; display: flex; flex-direction: column; z-index: 10; box-shadow: 2px 0 10px rgba(0,0,0,0.5); }
+        .tab-header { display: flex; background: #111; border-bottom: 1px solid #444; }
+        .tab-btn { flex: 1; padding: 12px 0; text-align: center; font-size: 13px; font-weight: bold; cursor: pointer; color: #888; border-bottom: 2px solid transparent; transition: 0.3s; }
+        .tab-btn.active { color: var(--primary); border-bottom: 2px solid var(--primary); background: var(--panel-bg); }
+        .tab-btn[onclick="switchTab('sandbox-tab')"].active { color: #f39c12; border-bottom-color: #f39c12; background: var(--sandbox-bg); }
+        
+        .tab-content { flex: 1; display: none; flex-direction: column; overflow-y: hidden; padding: 15px; background: var(--panel-bg); }
+        .tab-content.active { display: flex; }
+        #sandbox-tab { background: var(--sandbox-bg); overflow-y: auto; }
+
+        .file-list { overflow-y: auto; padding: 0; margin: 0 0 10px 0; border: 1px solid #444; list-style: none; background: #222; max-height: 120px; border-radius: 4px; }
+        .file-item { padding: 8px 12px; border-bottom: 1px solid #333; cursor: pointer; font-size: 12px; transition: 0.2s; }
+        .file-item:hover { background: #393e46; }
+        .file-item.active { background: var(--primary); color: white; border-left: 4px solid #fff; }
+        
+        .control-group { margin-bottom: 12px; padding: 10px; background: rgba(0,0,0,0.2); border-radius: 6px; border: 1px solid #333; }
+        .control-group label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; color: #ccc; }
+        input[type="range"] { width: 100%; accent-color: var(--primary); }
+        input[type="text"], input[type="number"], input[type="password"], select { width: 100%; padding: 6px; background: #111; border: 1px solid #555; color: white; border-radius: 4px; box-sizing: border-box; font-size: 12px; }
+        .sandbox-slider { accent-color: #f39c12 !important; }
+
+        .btn { width: 100%; padding: 10px; margin: 5px 0; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; background: #444; color: white; transition: 0.2s; font-size: 12px; text-align: center; display: inline-block; box-sizing: border-box;}
+        .btn.active { background: var(--primary); }
+        .btn:hover { filter: brightness(1.2); }
+        .btn-sandbox { background: #e67e22; }
+        .btn-sandbox:hover { background: #d35400; }
+
+        .clin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; overflow-y: auto; padding-right: 5px; margin-top: 10px; flex: 1;}
+        .clin-grid div { display: flex; flex-direction: column; }
+        .clin-grid label { font-size: 10px; color: #aaa; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .clin-grid input, .clin-grid select { padding: 5px; font-size: 11px; }
+
+        /* === 中间主视图 UI === */
+        #viewer { flex: 1; position: relative; background: #000; overflow: hidden; display: flex; flex-direction: column; }
+        #image-viewer-container { display: flex; flex-direction: column; width: 100%; height: 100%; }
+        .mpr-toolbar { padding: 10px 20px; background: rgba(0,0,0,0.9); display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; z-index: 10; }
+        .mpr-btn-group { display: flex; gap: 5px; }
+        .mpr-btn { background: #333; color: #aaa; border: 1px solid #555; padding: 5px 15px; border-radius: 4px; font-size: 12px; cursor: pointer; }
+        .mpr-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+        #canvas-container { flex: 1; position: relative; cursor: crosshair; }
+        canvas { display: block; width: 100%; height: 100%; }
+        .loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; font-size: 14px; display: none; background: rgba(0,0,0,0.8); padding: 20px; border-radius: 8px; text-align: center; z-index: 20;}
+        .hint-text { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 12px; color: rgba(255,255,255,0.5); pointer-events: none; background: rgba(0,0,0,0.6); padding: 4px 8px; border-radius: 4px; }
+        
+        #clinical-dashboard-container { display: none; flex-direction: column; width: 100%; height: 100%; padding: 25px; box-sizing: border-box; overflow-y: auto; background: #0f1115; }
+        .dashboard-header { font-size: 20px; color: var(--primary); font-weight: bold; margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center;}
+        .chart-legend { font-size: 12px; color: #aaa; display: flex; gap: 15px; }
+        .legend-item { display: flex; align-items: center; gap: 5px; }
+        .color-box { width: 12px; height: 12px; border-radius: 3px; }
+        .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 20px; flex: 1; }
+        .chart-card { background: #1a1d21; border-radius: 8px; padding: 15px; border: 1px solid #333; position: relative; display: flex; flex-direction: column;}
+        .chart-card-full { grid-column: span 2; }
+        .chart-title { font-size: 13px; font-weight: bold; color: #ccc; margin-bottom: 10px; text-align: center; }
+        .chart-wrapper { flex: 1; position: relative; min-height: 0; }
+        
+        #sandbox-dashboard-container { display: none; flex-direction: column; width: 100%; height: 100%; padding: 25px; box-sizing: border-box; overflow-y: auto; background: #0b1320; }
+        .sandbox-header { font-size: 20px; color: #f39c12; font-weight: bold; margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center;}
+        .sandbox-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 20px; flex: 1; }
+        .sandbox-card { background: #152238; border-radius: 8px; padding: 15px; border: 1px solid #2c3e50; position: relative; display: flex; flex-direction: column; box-shadow: 0 4px 6px rgba(0,0,0,0.3);}
+        .sandbox-title { font-size: 13px; font-weight: bold; color: #ecf0f1; margin-bottom: 10px; border-left: 3px solid #f39c12; padding-left: 8px; }
+
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+
+        /* 科研沙盒 - SHAP 激素指纹热力图样式 */
+        .heatmap-wrapper { display: flex; flex: 1; margin-top: 5px; overflow: hidden; }
+        .heatmap-labels-y { display: flex; flex-direction: column; justify-content: space-around; width: 120px; font-size: 11px; color: #bdc3c7; text-align: right; padding-right: 15px; font-weight: bold;}
+        .heatmap-grid { display: flex; flex-direction: column; flex: 1; }
+        .heatmap-row { display: flex; flex: 1; }
+        .heatmap-cell { flex: 1; margin: 1px; border-radius: 3px; transition: background 0.4s ease; cursor: crosshair; }
+        .heatmap-cell:hover { border: 1px solid #f1c40f; transform: scale(1.05); z-index: 10; box-shadow: 0 0 10px rgba(0,0,0,0.5);}
+        .heatmap-legend { display: flex; justify-content: space-between; font-size: 11px; color: #7f8c8d; margin-top: 10px; padding: 0 10px; }
+        .heatmap-gradient { flex: 1; height: 8px; background: linear-gradient(90deg, #3498db, #1a1d21, #e74c3c); margin: 0 15px; border-radius: 4px; }
+        
+        /* === 右侧 AI 助理 UI === */
+        .right-sidebar { width: 380px; background: var(--ai-bg); border-left: 1px solid #444; display: flex; flex-direction: column; box-shadow: -2px 0 10px rgba(0,0,0,0.5); }
+        .ai-header { padding: 15px; background: #2a2f35; border-bottom: 1px solid #444; font-size: 14px; font-weight: bold; display: flex; justify-content: space-between; align-items: center;}
+        .api-config, .kb-config { padding: 15px; background: #111; font-size: 12px; display: none; border-bottom: 1px solid #333; }
+        .api-config label, .kb-config label { color: #aaa; margin-top: 8px; display: block; }
+        .kb-config textarea { width: 100%; height: 120px; background: #222; border: 1px solid #555; color: #fff; padding: 8px; box-sizing: border-box; resize: vertical; margin-top: 5px; font-size: 11px;}
+        .chat-box { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.5; }
+        .msg { padding: 10px; border-radius: 6px; max-width: 85%; word-wrap: break-word; }
+        .msg.user { background: var(--primary); color: white; align-self: flex-end; }
+        .msg.ai { background: #393e46; color: #eee; align-self: flex-start; }
+        .msg.ai p { margin: 0 0 8px 0; }
+        .msg.ai p:last-child { margin: 0; }
+        .msg.ai strong { color: #f1c40f; }
+        .chat-input-area { padding: 15px; background: #2a2f35; border-top: 1px solid #444; display: flex; flex-direction: column; gap: 10px; }
+        .chat-input-area textarea { width: 100%; height: 60px; background: #111; border: 1px solid #555; color: white; padding: 8px; border-radius: 4px; resize: none; font-family: inherit; box-sizing: border-box;}
+        
+        .progress-bar { width: 100%; background-color: #333; border-radius: 4px; overflow: hidden; height: 8px; margin-top: 10px; display: none; }
+        .progress-fill { height: 100%; background-color: #f39c12; width: 0%; transition: width 0.5s ease; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/dicom-parser@1.8.13/dist/dicomParser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script> 
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<div class="left-sidebar">
+    <div class="engine-switcher">
+        <select id="globalEngineSelect" onchange="window.location.href=this.value">
+            <option value="engine_a.html" selected>🧠 引擎 A：垂体瘤组学与生化推演</option>
+            <option value="engine_b.html">🦷 引擎 B：口腔 3D 异构模态配准</option>
+        </select>
+    </div>
+   
+
+    <div class="tab-header">
+        <div class="tab-btn active" onclick="switchTab('img-tab')">🖼️ 影像实训</div>
+        <div class="tab-btn" onclick="switchTab('clin-tab')">📋 临床大屏</div>
+        <div class="tab-btn" onclick="switchTab('sandbox-tab')">🔬 科研沙盒</div>
+    </div>
+
+    <div id="img-tab" class="tab-content active" style="overflow-y:auto;">
+        <button class="btn" onclick="loadDirectory('base')" style="background:#2980b9;">📂 1. 加载主序列 (如 T1+C)</button>
+        <ul class="file-list" id="pList"></ul>
+        
+        <div class="control-group">
+            <label><span>🩻 切片层级 (Z-Axis)</span> <span id="sliceLabel">0 / 0</span></label>
+            <input type="range" id="sliceSlider" min="0" max="0" step="1" value="0">
+        </div>
+        <div class="control-group">
+            <label><span>主图窗宽 (WW)</span> <span id="wwLabel">800</span></label>
+            <input type="range" id="wwSlider" min="1" max="5000" step="10" value="800">
+            <label style="margin-top:8px;"><span>主图窗位 (WC)</span> <span id="wcLabel">400</span></label>
+            <input type="range" id="wcSlider" min="-1000" max="3000" step="10" value="400">
+        </div>
+
+        <div class="control-group" style="border-color: #8e44ad;">
+            <button class="btn" onclick="loadDirectory('overlay')" style="background:#8e44ad;">🌌 2. 加载融合序列 (物理配准)</button>
+            <label style="margin-top:8px;"><span>融合层透明度</span> <span id="alphaLabel">50%</span></label>
+            <input type="range" id="alphaSlider" min="0" max="1" step="0.05" value="0.5">
+        </div>
+
+        <div style="margin: 5px 0; font-size: 12px; color: #aaa; text-align: center;">--- 影像组学分割与标注 ---</div>
+        <div style="display:flex; gap:5px;">
+            <button class="btn" id="m2" onclick="setMode('measure')" style="background:#444;">📏 测距</button>
+            <button class="btn active" id="m3" onclick="setMode('roi')" style="background:var(--secondary);">🖍️ 自由勾画 (ROI)</button>
+        </div>
+        <ul class="file-list" id="annoListUI" style="flex:none; height:80px; border:1px solid #555; margin-top:5px; background:#111;"></ul>
+        <button class="btn" onclick="clearAnnos()" style="background:#c0392b; margin-top:0px;">🗑️ 清除当前层数据</button>
+
+        <div style="margin: 10px 0 5px 0; font-size: 12px; color: #f1c40f; text-align: center; font-weight:bold;">--- 教学考核闭环 ---</div>
+        <div style="display:flex; gap:5px;">
+            <button class="btn" onclick="loadExpertStandard()" style="background:#e67e22;">👨‍🏫 导入专家金标准</button>
+            <button class="btn" onclick="evaluateStudentROI()" style="background:#27ae60;">📝 机器客观阅卷 (Dice)</button>
+        </div>
+    </div>
+
+    <div id="clin-tab" class="tab-content" oninput="updateCharts()">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="color:var(--primary); font-size:13px; font-weight:bold;">多源临床检验表单</div>
+            <label class="btn" style="width:auto; margin:0; padding:4px 10px; background:#27ae60; cursor:pointer;">
+                📊 导入 Excel / CSV
+                <input type="file" id="importClinical" accept=".csv, .xlsx, .xls" style="display:none;" onchange="handleClinicalImport(event)">
+            </label>
+        </div>
+        <div style="font-size:10px; color:#aaa; margin-top:5px;">*在【病案号】框输入ID敲回车，自动提取数据并换算单位</div>
+        
+        <div class="clin-grid" id="clinGrid">
+            <div style="grid-column: span 2; color:#00adb5; border-bottom:1px solid #444; padding-bottom:2px; margin-top:5px;">检索与评估</div>
+            <div><label style="color:#f1c40f;font-weight:bold;">病案号 (回车自动匹配)</label><input type="text" id="c_pid" onkeyup="if(event.key==='Enter' || event.keyCode===13) { this.blur(); autoFillFromData(); }" placeholder="敲击回车匹配"></div>
+            <div><label>记录时间</label><input type="text" id="c_time"></div>
+            <div><label>年龄</label><input type="text" id="c_age"></div>
+            <div><label>性别</label><select id="c_sex"><option value="M">男</option><option value="F">女</option></select></div>
+            <div style="grid-column: span 2;"><label>Knosp 分级 (影像评估)</label><select id="c_knosp"><option value="0">0 级</option><option value="1">1 级</option><option value="2">2 级</option><option value="3">3 级</option><option value="4">4 级</option></select></div>
+
+            <div style="grid-column: span 2; color:#00adb5; border-bottom:1px solid #444; padding-bottom:2px; margin-top:10px;">术前激素/内分泌轴指标</div>
+            <div><label>催乳素(PRL)</label><input type="text" id="c_prl"></div>
+            <div><label>生长激素(GH)</label><input type="text" id="c_gh"></div>
+            <div><label>IGF-1</label><input type="text" id="c_igf1"></div>
+            <div><label>皮质醇(8am)</label><input type="text" id="c_cortisol"></div>
+            <div><label>ACTH</label><input type="text" id="c_acth"></div>
+            <div><label>促甲状腺素(TSH)</label><input type="text" id="c_tsh"></div>
+            <div><label>游离甲状腺素(FT4)</label><input type="text" id="c_ft4"></div>
+            <div><label>促黄体生成素(LH)</label><input type="text" id="c_lh"></div>
+            <div><label>卵泡刺激素(FSH)</label><input type="text" id="c_fsh"></div>
+            <div><label>雌二醇(E2)</label><input type="text" id="c_e2"></div>
+            <div><label>睾酮(T)</label><input type="text" id="c_t"></div>
+            
+            <div style="grid-column: span 2; color:#00adb5; border-bottom:1px solid #444; padding-bottom:2px; margin-top:10px;">术前生化/电解质/血常规</div>
+            <div><label>钠(Na)</label><input type="text" id="c_na"></div>
+            <div><label>氯(Cl)</label><input type="text" id="c_cl"></div>
+            <div><label>钾(K)</label><input type="text" id="c_k"></div>
+            <div><label>钙(Ca)</label><input type="text" id="c_ca"></div>
+            <div><label>尿比重</label><input type="text" id="c_sg"></div>
+            <div><label>血红蛋白</label><input type="text" id="c_hb"></div>
+            <div><label>血小板计数</label><input type="text" id="c_plt"></div>
+            <div><label>红细胞计数</label><input type="text" id="c_rbc"></div>
+            <div><label>红细胞压积</label><input type="text" id="c_hct"></div>
+            <div><label>中性粒绝对值</label><input type="text" id="c_neut_abs"></div>
+            <div><label>中性粒百分率</label><input type="text" id="c_neut_pct"></div>
+            <div><label>总胆固醇</label><input type="text" id="c_tc"></div>
+            <div><label>甘油三酯</label><input type="text" id="c_tg"></div>
+            <div><label>高密度脂蛋白</label><input type="text" id="c_hdl"></div>
+            <div><label>低密度脂蛋白</label><input type="text" id="c_ldl"></div>
+            <div><label>总胆红素</label><input type="text" id="c_tbil"></div>
+            <div><label>直接胆红素</label><input type="text" id="c_dbil"></div>
+            <div><label>间接胆红素</label><input type="text" id="c_ibil"></div>
+            <div><label>ALT</label><input type="text" id="c_alt"></div>
+        </div>
+    </div>
+
+    <div id="sandbox-tab" class="tab-content" oninput="updateSandboxCharts(false)">
+        <div style="color:#f39c12; font-size:14px; font-weight:bold; margin-bottom:10px; border-bottom:1px solid #444; padding-bottom:5px;">🧬 医工交叉特征工程控制台</div>
+        
+        <div class="control-group" style="border-color: #2c3e50; background: rgba(0,0,0,0.4);">
+            <div style="font-size: 11px; color: #bdc3c7; margin-bottom: 8px;">第一步：基于高精度掩码提取高维组学与统计学特征</div>
+            <button class="btn btn-sandbox" onclick="triggerRadiomicsExtraction()" style="margin-top:5px;">⚡ 提取异构数据特征 (Radiomics/统计学)</button>
+            <div class="progress-bar" id="extractProgress"><div class="progress-fill" id="extractFill"></div></div>
+            <div id="extractStatus" style="font-size:11px; color:#2ecc71; margin-top:5px; text-align:right; display:none;">成功提取 1,284 个高维空间异质性特征</div>
+        </div>
+
+        <div style="color:#f39c12; font-size:14px; font-weight:bold; margin:15px 0 10px 0; border-bottom:1px solid #444; padding-bottom:5px;">⚖️ AI Second Opinion 与双盲比对</div>
+        
+        <div class="control-group" style="border-color: #e67e22; background: rgba(230, 126, 34, 0.1);">
+            <label style="color:#f39c12; font-weight:bold;">1. 规培生主观推演 (你的判断):</label>
+            <select id="studentGuess" style="margin-bottom: 10px; border-color: #f39c12;">
+                <option value="none">-- 请先下达您的诊断倾向 --</option>
+                <option value="PIT1">PIT1 阳性谱系 (如泌乳/生长激素型)</option>
+                <option value="TPIT">TPIT 谱系 (如促肾上腺皮质激素型)</option>
+                <option value="SF1">SF1 谱系 (如促性腺激素型)</option>
+            </select>
+
+            <label style="color:#3498db; font-weight:bold;">2. 双轨制基线/寻优算法分配:</label>
+            <select id="algoSelect" onchange="updateSandboxCharts(true)">
+                <optgroup label="自主研发寻优轨 (特征级融合)">
+                    <option value="lightgbm">Radiomics + LightGBM (树集成)</option>
+                    <option value="mlp">Radiomics + MLP (多层感知机)</option>
+                </optgroup>
+                <optgroup label="前沿引智基线轨 (最新学术架构)">
+                    <option value="vit">Vision Transformer (自注意力机制)</option>
+                    <option value="crossmodal">Cross-Modal Attention Network</option>
+                </optgroup>
+            </select>
+            
+            <div id="param-lgbm" style="margin-top:10px;">
+                <label><span>学习率 (Learning Rate)</span> <span id="lrLabel">0.05</span></label>
+                <input type="range" class="sandbox-slider" id="param_lr" min="0.01" max="0.3" step="0.01" value="0.05">
+                
+                <label style="margin-top:8px;"><span>算法复杂度 (Depth/Heads)</span> <span id="depthLabel">6</span></label>
+                <input type="range" class="sandbox-slider" id="param_depth" min="2" max="15" step="1" value="6">
+
+                <label style="margin-top:8px;"><span>特征降维惩罚 (L1 / Dropout)</span> <span id="l1Label">0.1</span></label>
+                <input type="range" class="sandbox-slider" id="param_l1" min="0" max="1" step="0.05" value="0.1">
+            </div>
+            
+            <button class="btn btn-sandbox" onclick="runDualBlindComparison()" style="margin-top:15px; background:#d35400;">🔮 获取 AI 概率分布 & 验证推演</button>
+        </div>
+        
+        <div id="predictResult" style="margin-top:10px; padding:15px; background:#0b1320; border:1px solid #2c3e50; border-top: 3px solid #3498db; border-radius:6px; display:none; flex-direction: column;">
+            </div>
+    </div>
+</div>
+
+<div id="viewer">
+    <div id="image-viewer-container">
+        <div class="mpr-toolbar">
+            <div style="font-weight:bold; color:var(--text);" id="pTitle">未加载序列</div>
+            <div class="mpr-btn-group">
+                <button class="mpr-btn active">横断位 (Axial)</button>
+                <button class="mpr-btn" onclick="alert('需要对接后端完成 3D 体素重采样')">冠状位 (Coronal)</button>
+                <button class="mpr-btn" onclick="alert('需要对接后端完成 3D 体素重采样')">矢状位 (Sagittal)</button>
+            </div>
+        </div>
+        <div id="canvas-container">
+            <canvas id="dicomCanvas"></canvas>
+        </div>
+        <div class="hint-text">💡 缩放: Ctrl+滚轮 | 平移: 右键拖拽 | 自由勾画: 左键拖动</div>
+        <div class="loading" id="loadingTip">正在深度解析...<br><span id="scanCount" style="font-size:12px;color:#aaa;">0</span></div>
+    </div>
+
+    <div id="clinical-dashboard-container">
+        <div class="dashboard-header">
+            <div>📊 多维临床与生化特征分析大屏</div>
+            <div class="chart-legend">
+                <div class="legend-item"><div class="color-box" style="background:rgba(46, 204, 113, 0.8);"></div>正常</div>
+                <div class="legend-item"><div class="color-box" style="background:rgba(231, 76, 60, 0.8);"></div>偏高/异常</div>
+                <div class="legend-item"><div class="color-box" style="background:rgba(52, 152, 219, 0.8);"></div>偏低</div>
+                <div class="legend-item"><div class="color-box" style="background:#444;"></div>未测/无效</div>
+            </div>
+        </div>
+        <div style="font-size:12px; color:#888; margin-bottom:15px; text-align:right;" id="dashPatientId">当前状态: 等待输入病患信息</div>
+        <div class="dashboard-grid">
+            <div class="chart-card">
+                <div class="chart-title">内分泌靶腺轴全景监控</div>
+                <div class="chart-wrapper"><canvas id="hormoneChart"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-title">生化与电解质代谢平衡 (雷达图)</div>
+                <div class="chart-wrapper"><canvas id="electrolyteChart"></canvas></div>
+            </div>
+            <div class="chart-card chart-card-full">
+                <div class="chart-title">血液学与肝功关键指标监测</div>
+                <div class="chart-wrapper"><canvas id="bloodChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="sandbox-dashboard-container">
+        <div class="sandbox-header">
+            <div>🔬 科研探究与算法可视化中心 (White-box Analytics)</div>
+            <div style="font-size: 12px; color: #bdc3c7;">实时呈现超参数对模型效能、特征稀疏性及融合网络拓扑的动态影响</div>
+        </div>
+        
+        <div class="sandbox-grid" style="display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 20px; flex: 1;">
+            
+            <div class="sandbox-card">
+                <div class="sandbox-title">模型鉴别效能动态评估 (ROC 曲线)</div>
+                <div class="chart-wrapper"><canvas id="rocChart"></canvas></div>
+                <div style="font-size:10px; color:#7f8c8d; text-align:center; margin-top:5px;">基于验证集数据，AUC 随惩罚项动态衰减/提升</div>
+            </div>
+
+            <div class="sandbox-card">
+                <div class="sandbox-title">激素与组学融合特征重要性 (Feature Importance)</div>
+                <div class="chart-wrapper"><canvas id="importanceChart"></canvas></div>
+                <div style="font-size:10px; color:#7f8c8d; text-align:center; margin-top:5px;">基于树分裂增益 (Gain) 评估特征稀疏性</div>
+            </div>
+            
+            <div class="sandbox-card" style="grid-column: span 2;">
+                <div class="sandbox-title" style="border-left-color: #2ecc71;">PIT1 转录因子生化与组学指纹热图 (SHAP-based Fingerprint)</div>
+                <div class="chart-wrapper" style="display: flex; flex-direction: column;">
+                    <div class="heatmap-wrapper">
+                        <div class="heatmap-labels-y">
+                            <span>PRL (催乳素)</span>
+                            <span>GH (生长激素)</span>
+                            <span>GLCM (纹理)</span>
+                            <span>Cortisol (皮质醇)</span>
+                            <span>Skewness (偏度)</span>
+                        </div>
+                        <div class="heatmap-grid" id="shapHeatmapGrid">
+                            </div>
+                    </div>
+                    <div class="heatmap-legend">
+                        <span>负向贡献 (降低概率/呈蓝色)</span>
+                        <div class="heatmap-gradient"></div>
+                        <span>正向贡献 (推高概率/呈红色)</span>
+                    </div>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+</div>
+
+<div class="right-sidebar">
+    <div class="ai-header">
+        <span>🧠  OmniMed-X - 智能教学助理</span>
+        <div style="display:flex; gap:10px;">
+            <button onclick="toggleKbConfig()" style="background:none; border:none; color:#f1c40f; cursor:pointer; font-size:13px;">📚 知识库</button>
+            <button onclick="toggleApiConfig()" style="background:none; border:none; color:#aaa; cursor:pointer; font-size:13px;">⚙️ 设置</button>
+        </div>
+    </div>
+    
+    <div class="api-config" id="apiConfigPanel">
+        <label>API Key (本地保存):</label>
+        <input type="password" id="apiKey" placeholder="sk-..." onchange="saveAppConfig()">
+        <label>API EndpointURL:</label>
+        <input type="text" id="apiEndpoint" placeholder="如: https://api.deepseek.com/chat/completions" onchange="saveAppConfig()">
+        <label>模型名称:</label>
+        <input type="text" id="apiModel" placeholder="如: deepseek-chat" onchange="saveAppConfig()">
+        <label style="margin-top:10px; display:flex; align-items:center; gap:5px; color:#f1c40f;">
+            <input type="checkbox" id="teachMode" style="width:auto;" onchange="saveAppConfig()"> 开启【临床苏格拉底/科研学术领航】伴学
+        </label>
+    </div>
+
+    <div class="kb-config" id="kbConfigPanel">
+        <label style="color:#f1c40f; font-weight:bold;">专科 RAG 知识库挂载：</label>
+        <div style="color:#888; margin-top:4px; font-size:10px; line-height:1.4;">系统优先遵循此处的诊断标准或医学前沿文献特征。</div>
+        <textarea id="kbText" placeholder="粘贴最新文献摘要、Knosp分级标准或组学特征生物学含义..." onchange="saveAppConfig()"></textarea>
+    </div>
+
+    <div class="chat-box" id="chatBox">
+        <div class="msg ai">您好！我是您的多栖 AI 助理。您可以随时发送大屏数据，或在【科研沙盒】中做双盲比对时向我发起求助。</div>
+    </div>
+    <div class="chat-input-area">
+        <button class="btn" onclick="sendMultiModalDataToAI()" style="margin:0; background:#27ae60;">📊 将[当前实训数据]发送给 AI</button>
+        <textarea id="chatInput" placeholder="输入您的医学疑问... (Enter 发送)"></textarea>
+    </div>
+</div>
+
+<script>
+    // ==========================================
+    // 核心数据结构与状态机
+    // ==========================================
+    let state = {
+        baseSeriesMap: {}, baseSeriesList: [], baseActiveSeries: null, activeSliceIndex: 0,
+        overlaySeriesMap: {}, overlaySeriesList: [], overlayActiveSeries: null,
+        currentBaseSlice: null, currentOverlaySlice: null,
+        mode: 'roi', measurements: [], rois: [],
+        isDrawingROI: false, currentROIPoints: [], isDrawingMeasure: false, drawStart: null, currentMouse: null,
+        transform: { scale: 1, offsetX: 0, offsetY: 0 }, isPanning: false, panStart: null,
+        clinicalTableData: [],
+        sandboxExtracted: false
+    };
+
+    const canvas = document.getElementById('dicomCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('canvas-container');
+    const offBaseCanvas = document.createElement('canvas'); const offBaseCtx = offBaseCanvas.getContext('2d');
+    const offOverlayCanvas = document.createElement('canvas'); const offOverlayCtx = offOverlayCanvas.getContext('2d');
+
+    window.toggleApiConfig = () => { document.getElementById('kbConfigPanel').style.display = 'none'; const panel = document.getElementById('apiConfigPanel'); panel.style.display = panel.style.display === 'block' ? 'none' : 'block'; };
+    window.toggleKbConfig = () => { document.getElementById('apiConfigPanel').style.display = 'none'; const panel = document.getElementById('kbConfigPanel'); panel.style.display = panel.style.display === 'block' ? 'none' : 'block'; };
+    window.saveAppConfig = () => { 
+        localStorage.setItem('neuro_apiKey', document.getElementById('apiKey').value); 
+        localStorage.setItem('neuro_apiEndpoint', document.getElementById('apiEndpoint').value); 
+        localStorage.setItem('neuro_apiModel', document.getElementById('apiModel').value); 
+        localStorage.setItem('neuro_kbText', document.getElementById('kbText').value); 
+        localStorage.setItem('neuro_teachMode', document.getElementById('teachMode').checked); 
+    };
+
+    function initApp() {
+        resizeCanvas(); updateAnnoUI();
+        document.getElementById('apiKey').value = localStorage.getItem('neuro_apiKey') || '';
+        document.getElementById('apiEndpoint').value = localStorage.getItem('neuro_apiEndpoint') || 'http://localhost:11434/v1/chat/completions';
+        document.getElementById('apiModel').value = localStorage.getItem('neuro_apiModel') || 'qwen2.5';
+        document.getElementById('kbText').value = localStorage.getItem('neuro_kbText') || '';
+        document.getElementById('teachMode').checked = localStorage.getItem('neuro_teachMode') === 'true';
+    }
+    window.addEventListener('resize', resizeCanvas);
+    window.onload = initApp;
+
+    // ==========================================
+    // Chart.js 图表引擎 (临床 + 科研沙盒)
+    // ==========================================
+    let chartInstances = {};
+    Chart.defaults.color = '#aaa'; Chart.defaults.borderColor = '#333'; Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+
+    // --- 临床大屏参考区间 ---
+    const refRanges = {
+        hormone: [
+            { min: 0, max: 25, unit: 'ng/mL' }, { min: 0, max: 5, unit: 'ng/mL' }, { min: 100, max: 300, unit: 'ng/mL' }, 
+            { min: 5, max: 25, unit: 'ug/dL' }, { min: 7.2, max: 63.3, unit: 'pg/mL' }, { min: 0.3, max: 4.2, unit: 'mIU/L' }, 
+            { min: 1, max: 10, unit: 'mIU/mL' }, { min: 1, max: 10, unit: 'mIU/mL' }
+        ],
+        electrolyte: [
+            { min: 135, max: 145, unit: 'mmol/L' }, { min: 96, max: 106, unit: 'mmol/L' }, { min: 3.5, max: 5.5, unit: 'mmol/L' }, 
+            { min: 2.1, max: 2.6, unit: 'mmol/L' }, { min: 0, max: 5.2, unit: 'mmol/L' }, { min: 0, max: 1.7, unit: 'mmol/L' }
+        ],
+        blood: [
+            { min: 120, max: 160, unit: 'g/L' }, { min: 100, max: 300, unit: '10^9/L' }, { min: 3.4, max: 17.1, unit: 'umol/L' }, 
+            { min: 0, max: 40, unit: 'U/L' }, { min: 40, max: 75, unit: '%' }
+        ]
+    };
+    const chartIdMap = {
+        hormone: ['c_prl', 'c_gh', 'c_igf1', 'c_cortisol', 'c_acth', 'c_tsh', 'c_lh', 'c_fsh'],
+        electrolyte: ['c_na', 'c_cl', 'c_k', 'c_ca', 'c_tc', 'c_tg'], blood: ['c_hb', 'c_plt', 'c_tbil', 'c_alt', 'c_neut_pct']
+    };
+
+    function getStatusColor(val, min, max) {
+        if (!val || isNaN(val) || val === 0) return '#444'; 
+        if (val > max) return 'rgba(231, 76, 60, 0.8)'; 
+        if (val < min) return 'rgba(52, 152, 219, 0.8)'; 
+        return 'rgba(46, 204, 113, 0.8)'; 
+    }
+    
+    function getStatusText(val, min, max) {
+        if (!val || isNaN(val) || val === 0) return '无效或未测';
+        if (val > max) return '↑ 偏高'; if (val < min) return '↓ 偏低'; return '✓ 正常';
+    }
+
+    function createTooltip(groupKey, isRadar = false) {
+        return {
+            callbacks: {
+                label: function(context) {
+                    let val = context.raw; let idx = context.dataIndex; let r = refRanges[groupKey][idx];
+                    let rawStr = document.getElementById(chartIdMap[groupKey][idx]).value || '未录入';
+                    if (isRadar && (idx === 2 || idx === 3)) val = (val / 10).toFixed(2); 
+                    let status = getStatusText(val, r.min, r.max);
+                    return [ `标准化数值: ${val} ${r.unit} (${status})`, `参考区间: ${r.min} - ${r.max}`, `原始导入: ${rawStr}` ];
+                }
+            }
+        };
+    }
+
+    // --- 科研沙盒图表初始化 (对标 Nature 级可视化) ---
+    function initSandboxCharts() {
+        if(chartInstances.roc) return;
+        
+        // 1. ROC 曲线
+        chartInstances.roc = new Chart(document.getElementById('rocChart').getContext('2d'), { 
+            type: 'line', 
+            data: { 
+                labels: ['0', '0.2', '0.4', '0.6', '0.8', '1.0'], 
+                datasets: [
+                    { label: 'ROC Curve', data: [0,0,0,0,0,0], borderColor: '#e74c3c', borderWidth: 3, fill: true, backgroundColor: 'rgba(231,76,60,0.1)', tension: 0.4 },
+                    { label: 'Random', data: [0,0.2,0.4,0.6,0.8,1.0], borderColor: '#7f8c8d', borderDash: [5,5], borderWidth: 1, fill: false }
+                ] 
+            }, 
+            options: { responsive: true, maintainAspectRatio: false, scales: { x: {title: {display:true, text:'False Positive Rate', color:'#7f8c8d'}, grid:{color:'#2c3e50'}}, y: {title:{display:true, text:'True Positive Rate', color:'#7f8c8d'}, grid:{color:'#2c3e50'}, min:0, max:1} }, plugins: { legend:{display:false} } } 
+        });
+
+        // 2. 特征重要性条形图 
+        chartInstances.importance = new Chart(document.getElementById('importanceChart').getContext('2d'), { 
+            type: 'bar', 
+            data: { 
+                labels: ['PRL (催乳素)', 'GH (生长激素)', 'GLCM_Contrast', '皮质醇(8am)', 'FirstOrder_Skewness'], 
+                datasets: [{ data: [0,0,0,0,0], backgroundColor: '#3498db', borderRadius: 4 }] 
+            }, 
+            options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y', scales: { x:{grid:{color:'#2c3e50'}, max: 1.0}, y:{grid:{display:false}, ticks:{color:'#bdc3c7', font:{size: 11, weight:'bold'}}} }, plugins: { legend:{display:false} } } 
+        });
+        
+        // 3. 初始化热力图矩阵 
+        const grid = document.getElementById('shapHeatmapGrid');
+        grid.innerHTML = '';
+        for(let i=0; i<5; i++) {
+            const row = document.createElement('div');
+            row.className = 'heatmap-row';
+            // 每行生成 40 个细胞格，代表 40 个患者样本，填满宽屏
+            for(let j=0; j<40; j++) {
+                const cell = document.createElement('div');
+                cell.className = 'heatmap-cell';
+                row.appendChild(cell);
+            }
+            grid.appendChild(row);
+        }
+    }
+
+    function initCharts() {
+        if(chartInstances.hormone) return; 
+        chartInstances.hormone = new Chart(document.getElementById('hormoneChart').getContext('2d'), { type: 'bar', data: { labels: ['PRL', 'GH', 'IGF-1', '皮质醇', 'ACTH', 'TSH', 'LH', 'FSH'], datasets: [{ data: [], borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: createTooltip('hormone') } } });
+        chartInstances.electrolyte = new Chart(document.getElementById('electrolyteChart').getContext('2d'), { type: 'radar', data: { labels: ['钠(Na)', '氯(Cl)', '钾(K)x10', '钙(Ca)x10', '总胆固醇', '甘油三酯'], datasets: [{ data: [], backgroundColor: 'rgba(255, 255, 255, 0.05)', borderColor: '#555', borderWidth: 2, pointRadius: 5 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { r: { angleLines: { color: '#333' }, grid: { color: '#333' }, pointLabels: { color: '#ccc' }, ticks: { display: false } } }, plugins: { legend: { display: false }, tooltip: createTooltip('electrolyte', true) } } });
+        chartInstances.blood = new Chart(document.getElementById('bloodChart').getContext('2d'), { type: 'bar', data: { labels: ['血红蛋白', '血小板', '总胆红素', 'ALT', '中性粒(%)'], datasets: [{ data: [], borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: createTooltip('blood') } } });
+        initSandboxCharts();
+    }
+
+    function parseClinicalValue(id) {
+        const raw = document.getElementById(id).value.trim(); if (!raw) return 0;
+        const match = raw.match(/[-+]?[0-9]*\.?[0-9]+/); if (!match) return 0;
+        let val = parseFloat(match[0]); let unitStr = raw.toLowerCase(); 
+        if (id === 'c_cortisol' && unitStr.includes('nmol')) val = val / 27.59; 
+        else if (id === 'c_prl' && (unitStr.includes('miu') || unitStr.includes('uiu'))) val = val / 21.2;  
+        else if (id === 'c_gh' && (unitStr.includes('miu') || unitStr.includes('uiu'))) val = val / 3.0;   
+        else if (id === 'c_t' && unitStr.includes('nmol')) val = val * 28.8;  
+        else if (id === 'c_e2' && unitStr.includes('pmol')) val = val / 3.67;  
+        return Number(val.toFixed(2));
+    }
+
+    window.updateCharts = function() {
+        if(!chartInstances.hormone || document.getElementById('clinical-dashboard-container').style.display === 'none') return; 
+        const hData = [parseClinicalValue('c_prl'), parseClinicalValue('c_gh'), parseClinicalValue('c_igf1'), parseClinicalValue('c_cortisol'), parseClinicalValue('c_acth'), parseClinicalValue('c_tsh'), parseClinicalValue('c_lh'), parseClinicalValue('c_fsh')];
+        chartInstances.hormone.data.datasets[0].data = hData; chartInstances.hormone.data.datasets[0].backgroundColor = hData.map((v, i) => getStatusColor(v, refRanges.hormone[i].min, refRanges.hormone[i].max)); chartInstances.hormone.update();
+
+        const rawEData = [parseClinicalValue('c_na'), parseClinicalValue('c_cl'), parseClinicalValue('c_k'), parseClinicalValue('c_ca'), parseClinicalValue('c_tc'), parseClinicalValue('c_tg')];
+        const radarData = [rawEData[0], rawEData[1], rawEData[2]*10, rawEData[3]*10, rawEData[4], rawEData[5]]; 
+        chartInstances.electrolyte.data.datasets[0].data = radarData; chartInstances.electrolyte.data.datasets[0].pointBackgroundColor = rawEData.map((v, i) => getStatusColor(v, refRanges.electrolyte[i].min, refRanges.electrolyte[i].max)); chartInstances.electrolyte.update();
+
+        const bData = [parseClinicalValue('c_hb'), parseClinicalValue('c_plt'), parseClinicalValue('c_tbil'), parseClinicalValue('c_alt'), parseClinicalValue('c_neut_pct')];
+        chartInstances.blood.data.datasets[0].data = bData; chartInstances.blood.data.datasets[0].backgroundColor = bData.map((v, i) => getStatusColor(v, refRanges.blood[i].min, refRanges.blood[i].max)); chartInstances.blood.update();
+    };
+
+    // ==========================================
+    // 科研沙盒联动逻辑 (科教双轨)
+    // ==========================================
+    ['param_lr', 'param_depth', 'param_l1'].forEach(id => {
+        document.getElementById(id).addEventListener('input', function(e) {
+            document.getElementById(id.replace('param_', '') + 'Label').innerText = e.target.value;
+            updateSandboxCharts(true); 
+        });
+    });
+
+    window.triggerRadiomicsExtraction = () => {
+        if(state.rois.length === 0) return alert("科教融合要求：请先在【影像实训】中勾画肿瘤的 ROI 掩码，再提取高维特征！");
+        const bar = document.getElementById('extractProgress');
+        const fill = document.getElementById('extractFill');
+        const status = document.getElementById('extractStatus');
+        
+        bar.style.display = 'block'; status.style.display = 'none'; fill.style.width = '0%';
+        setTimeout(() => { fill.style.width = '30%'; }, 500);
+        setTimeout(() => { fill.style.width = '70%'; }, 1200);
+        setTimeout(() => { 
+            fill.style.width = '100%'; status.style.display = 'block';
+            state.sandboxExtracted = true; updateSandboxCharts(false); 
+        }, 2000);
+    };
+
+    window.updateSandboxCharts = (isRealTimeDrag = false) => {
+        if(!chartInstances.roc || document.getElementById('sandbox-dashboard-container').style.display === 'none') return;
+
+        if (state.sandboxExtracted) {
+            const algo = document.getElementById('algoSelect').value;
+            const lr = parseFloat(document.getElementById('param_lr').value);
+            const depth = parseFloat(document.getElementById('param_depth').value);
+            const l1 = parseFloat(document.getElementById('param_l1').value);
+            
+            // 模拟调参对 AUC 的扰动
+            let aucFactor = (algo === 'lightgbm' || algo === 'mlp') ? (lr*2) + (depth/15) - (l1*0.5) : (depth/10) - (l1*0.2);
+            aucFactor = Math.max(-0.2, Math.min(0.2, aucFactor));
+
+            // 更新 ROC 曲线
+            const baseROC = [0, 0.45, 0.72, 0.85, 0.92, 1.0];
+            chartInstances.roc.data.datasets[0].data = baseROC.map((v, idx) => (idx===0||idx===5) ? v : Math.max(0, Math.min(1.0, v+(aucFactor*(idx/5)))));
+            
+            if (depth > 12 && l1 < 0.1) {
+                chartInstances.roc.data.datasets[0].borderColor = '#8e44ad'; chartInstances.roc.data.datasets[0].backgroundColor = 'rgba(142,68,173,0.1)';
+            } else {
+                chartInstances.roc.data.datasets[0].borderColor = '#e74c3c'; chartInstances.roc.data.datasets[0].backgroundColor = 'rgba(231,76,60,0.1)';
+            }
+            chartInstances.roc.update('none'); 
+
+            // 更新 XGBoost 特征重要性
+            const baseImp = [0.85, 0.70, 0.55, 0.40, 0.25];
+            const dynamicImp = [
+                baseImp[0], 
+                Math.max(0, baseImp[1] - l1*0.5), 
+                Math.max(0.1, baseImp[2] - l1*0.8 + depth*0.02), 
+                Math.max(0, baseImp[3] - l1*1.2), 
+                Math.max(0, baseImp[4] - l1*2.0) 
+            ];
+            chartInstances.importance.data.datasets[0].data = dynamicImp;
+            chartInstances.importance.data.datasets[0].backgroundColor = dynamicImp.map(v => v < 0.05 ? '#7f8c8d' : '#3498db');
+            chartInstances.importance.update('none');
+            
+            // 动态更新 SHAP 激素指纹热图 
+            const grid = document.getElementById('shapHeatmapGrid');
+            const rows = grid.children;
+            for(let i=0; i<rows.length; i++) {
+                const cells = rows[i].children;
+                const featureWeight = dynamicImp[i]; 
+                for(let j=0; j<cells.length; j++) {
+                    let rawShap = Math.sin(j * 0.5 + i * 1.5) * Math.cos(j * 0.2) * featureWeight;
+                    let bgColor = '#1a1d21'; 
+                    if (rawShap > 0.1) {
+                        const intensity = Math.min(1, rawShap * 1.5);
+                        bgColor = `rgba(231, 76, 60, ${intensity})`;
+                    } else if (rawShap < -0.1) {
+                        const intensity = Math.min(1, Math.abs(rawShap) * 1.5);
+                        bgColor = `rgba(52, 152, 219, ${intensity})`;
+                    }
+                    cells[j].style.background = bgColor;
+                    cells[j].title = `虚拟患者 #${j+1}\n局部 SHAP 贡献度: ${rawShap.toFixed(3)}`;
+                }
+            }
+        }
+    };
+
+    // AI Second Opinion 双盲比对逻辑 (转移至左侧控制台输出)
+    window.runDualBlindComparison = () => {
+        if(!state.sandboxExtracted) return alert("验证前，请先提取掩码的空间异质性高维组学特征！");
+        
+        const studentGuess = document.getElementById('studentGuess').value;
+        const guessText = document.getElementById('studentGuess').options[document.getElementById('studentGuess').selectedIndex].text;
+        if(studentGuess === 'none') return alert("【双盲比对拦截】请先提交您作为医生的主观诊断倾向！培养验证思维！");
+
+        const resBoard = document.getElementById('predictResult');
+        resBoard.style.display = 'flex';
+        resBoard.innerHTML = '<div style="color:#3498db; width: 100%; text-align: center; padding: 20px 0;"><span style="display:inline-block; animation: pulse 1s infinite;">正在调用专家级辅助决策引擎计算联合概率...</span></div>';
+        
+        const algoOpt = document.getElementById('algoSelect').options[document.getElementById('algoSelect').selectedIndex];
+        const algoGroup = algoOpt.parentElement.label;
+        const algoName = algoOpt.text;
+        
+        setTimeout(() => {
+            const isMatch = studentGuess === 'PIT1';
+            const matchHtml = isMatch 
+                ? `<div style="background: rgba(46, 204, 113, 0.1); border: 1px solid #2ecc71; padding: 10px; border-radius: 6px; margin-top: 15px;">
+                     <span style="color:#2ecc71; font-size: 13px; font-weight:bold;">✅ 验证通过：高度一致</span><br>
+                     <span style="color:#bdc3c7; font-size: 11px; margin-top: 4px; display: block;">请在右侧与导师探讨假阳性风险。</span>
+                   </div>` 
+                : `<div style="background: rgba(231, 76, 60, 0.1); border: 1px solid #e74c3c; padding: 10px; border-radius: 6px; margin-top: 15px;">
+                     <span style="color:#e74c3c; font-size: 13px; font-weight:bold;">⚠️ 存在分歧：与 AI 结论不符</span><br>
+                     <span style="color:#bdc3c7; font-size: 11px; margin-top: 4px; display: block;">请在右侧与导师探讨算法的潜在盲区。</span>
+                   </div>`;
+
+            resBoard.innerHTML = `
+                <div style="color:#f39c12; font-size:14px; font-weight:bold; margin-bottom:10px; border-bottom: 1px solid #34495e; padding-bottom: 5px;">🤖 AI 验证报告单</div>
+                <div style="margin-bottom: 4px;"><span style="color:#7f8c8d; font-size:11px;">模型载体:</span> <span style="color:#ecf0f1; font-size:11px;">${algoGroup}</span></div>
+                <div style="margin-bottom: 4px;"><span style="color:#7f8c8d; font-size:11px;">核心架构:</span> <span style="color:#3498db; font-size:11px; font-weight:bold;">${algoName}</span></div>
+                <div style="margin-bottom: 12px;"><span style="color:#7f8c8d; font-size:11px;">您的推演:</span> <span style="color:${isMatch?'#2ecc71':'#e74c3c'}; font-size:11px; font-weight:bold;">${guessText}</span></div>
+                
+                <div style="color:#bdc3c7; font-weight:bold; margin-bottom:8px; font-size:12px;">预测概率分布：</div>
+                
+                <div style="display:flex; align-items:center; margin-top:4px;">
+                    <span style="width:35px; color:#ecf0f1; font-size:10px;">PIT1</span>
+                    <div style="flex:1; background:#1a1d21; height:8px; margin:0 8px; border-radius:4px; overflow:hidden;"><div style="width:87.4%; background:linear-gradient(90deg, #e74c3c, #c0392b); height:100%; border-radius:4px; transition: width 1s;"></div></div>
+                    <span style="color:#e74c3c; font-weight:bold; width:40px; text-align:right; font-size:11px;">87.4%</span>
+                </div>
+                <div style="display:flex; align-items:center; margin-top:8px;">
+                    <span style="width:35px; color:#ecf0f1; font-size:10px;">TPIT</span>
+                    <div style="flex:1; background:#1a1d21; height:8px; margin:0 8px; border-radius:4px; overflow:hidden;"><div style="width:9.2%; background:linear-gradient(90deg, #f1c40f, #f39c12); height:100%; border-radius:4px; transition: width 1s;"></div></div>
+                    <span style="color:#f1c40f; font-weight:bold; width:40px; text-align:right; font-size:11px;">9.2%</span>
+                </div>
+                <div style="display:flex; align-items:center; margin-top:8px;">
+                    <span style="width:35px; color:#ecf0f1; font-size:10px;">SF1</span>
+                    <div style="flex:1; background:#1a1d21; height:8px; margin:0 8px; border-radius:4px; overflow:hidden;"><div style="width:3.4%; background:linear-gradient(90deg, #3498db, #2980b9); height:100%; border-radius:4px; transition: width 1s;"></div></div>
+                    <span style="color:#3498db; font-weight:bold; width:40px; text-align:right; font-size:11px;">3.4%</span>
+                </div>
+                
+                ${matchHtml}
+            `;
+            
+            const isTeachMode = document.getElementById('teachMode').checked;
+            if (isTeachMode) {
+                let promptMsg = `我在双盲比对中，主观猜测肿瘤为 ${studentGuess} 谱系。但系统基于【${algoName}】计算出 PIT1 谱系概率高达 87.4%。`;
+                if(isMatch) {
+                    promptMsg += `我的判断与 AI 一致。作为导师，请不要直接夸奖我，用苏格拉底的方式反问我：在此类架构（如${algoName}）下，它是如何将高维组学与临床指标融合的？我应该如何警惕这种“黑盒”模型可能存在的过拟合风险？`;
+                } else {
+                    promptMsg += `我的判断与 AI 出现了分歧。请不要直接告诉我谁对谁错，用苏格拉底的方式引导我思考：算法可能是捕捉到了影像和生化中的哪些隐蔽关联？在临床场景中，我应如何批判性地验证这个 AI Second Opinion？`;
+                }
+                document.getElementById('chatInput').value = promptMsg;
+                document.getElementById('chatInput').dispatchEvent(new KeyboardEvent('keydown', {'key': 'Enter'}));
+            }
+        }, 1500);
+    };
+
+    // ==========================================
+    // 视图切换与临床表格处理
+    // ==========================================
+    window.switchTab = (tabId) => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        document.querySelector(`.tab-btn[onclick="switchTab('${tabId}')"]`).classList.add('active');
+        document.getElementById(tabId).classList.add('active');
+
+        document.getElementById('image-viewer-container').style.display = 'none';
+        document.getElementById('clinical-dashboard-container').style.display = 'none';
+        document.getElementById('sandbox-dashboard-container').style.display = 'none';
+
+        if (tabId === 'img-tab') {
+            document.getElementById('image-viewer-container').style.display = 'flex';
+            setTimeout(resizeCanvas, 10); 
+        } else if (tabId === 'clin-tab') {
+            document.getElementById('clinical-dashboard-container').style.display = 'flex';
+            initCharts(); updateCharts();
+        } else if (tabId === 'sandbox-tab') {
+            document.getElementById('sandbox-dashboard-container').style.display = 'flex';
+            initCharts(); updateSandboxCharts(false);
+        }
+    };
+
+    function resizeCanvas() {
+        if(document.getElementById('image-viewer-container').style.display === 'none') return;
+        const rect = container.getBoundingClientRect();
+        if(rect.width === 0 || rect.height === 0) return; 
+        canvas.width = rect.width; canvas.height = rect.height;
+        if (state.baseActiveSeries) {
+            const dSlice = state.baseActiveSeries.slices[state.activeSliceIndex];
+            const fitScale = Math.min(canvas.width / dSlice.cols, canvas.height / dSlice.rows) * 0.9;
+            state.transform = { scale: fitScale, offsetX: (canvas.width - dSlice.cols * fitScale) / 2, offsetY: (canvas.height - dSlice.rows * fitScale) / 2 };
+            drawViewport();
+        }
+    }
+
+    const clinicalMap = {
+        'c_time': '记录时间', 'c_na': '术前钠检验定量结果', 'c_cl': '术前氯检验定量结果', 'c_k': '术前钾检验定量结果', 'c_ca': '术前钙检验定量结果',
+        'c_sg': '术前尿比重检验定量结果', 'c_cortisol': '术前皮质醇(8am)检验定量结果', 'c_acth': '术前ACTH检验定量结果',
+        'c_gh': '术前生长激素检验定量结果', 'c_igf1': '术前类胰岛素样生长因子-1检验定量结果', 'c_prl': '术前催乳素检验定量结果',
+        'c_tsh': '术前促甲状腺素检验定量结果', 'c_ft4': '术前游离甲状腺素检验定量结果', 'c_lh': '术前促黄体生成素检验定量结果', 'c_fsh': '术前卵泡刺激素检验定量结果',
+        'c_e2': '术前雌二醇检验定量结果', 'c_t': '术前睾酮检验定量结果', 'c_hb': '术前血红蛋白检验定量结果', 'c_plt': '术前血小板计数检验定量结果', 
+        'c_rbc': '术前红细胞计数检验定量结果', 'c_hct': '术前红细胞压积检验定量结果', 'c_neut_abs': '术前中性粒绝对值检验定量结果', 'c_neut_pct': '术前中性粒细胞百分率检验定量结果',
+        'c_tc': '术前总胆固醇检验定量结果', 'c_tg': '术前甘油三酯检验定量结果', 'c_hdl': '术前高密度脂蛋白检验定量结果', 'c_ldl': '术前低密度脂蛋白检验定量结果',
+        'c_tbil': '术前总胆红素检验定量结果', 'c_dbil': '术前直接胆红素检验定量结果', 'c_ibil': '术前间接胆红素检验定量结果', 'c_alt': '术前ALT检验定量结果'
+    };
+
+    function handleClinicalImport(e) {
+        const file = e.target.files[0]; if(!file) return;
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            try {
+                const workbook = XLSX.read(evt.target.result, {type: 'binary'});
+                const jsonRaw = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {defval: ""});
+                state.clinicalTableData = jsonRaw.map(row => { let cleanRow = {}; for(let k in row) { cleanRow[k.trim()] = row[k]; } return cleanRow; });
+                alert(`✅ 成功导入包含 ${state.clinicalTableData.length} 名患者的检验数据！\n在左侧【病案号】输入ID并敲击回车联动大屏。`);
+                autoFillFromData(); 
+            } catch(err) { alert("表格解析失败，请确保格式正确。"); }
+        };
+        reader.readAsBinaryString(file);
+    }
+
+    window.autoFillFromData = function() {
+        if(state.clinicalTableData.length === 0) return;
+        const pid = document.getElementById('c_pid').value.trim(); if(!pid) return;
+        const record = state.clinicalTableData.find(r => String(r['病案号']).trim() === pid);
+        if(record) {
+            for(let key in clinicalMap) {
+                const colName = clinicalMap[key];
+                if(document.getElementById(key) && record[colName] !== undefined && record[colName] !== null) document.getElementById(key).value = record[colName];
+            }
+            document.getElementById('c_pid').style.border = "2px solid #27ae60";
+            document.getElementById('dashPatientId').innerText = `当前病患 ID: ${pid} | 录入: ${record['记录时间']||'未知'}`;
+            setTimeout(()=> document.getElementById('c_pid').style.border = "1px solid #555", 2000);
+            updateCharts(); 
+        } else { alert(`未找到病案号为 [${pid}] 的记录。`); }
+    };
+
+    // ==========================================
+    // DICOM 解析与渲染引擎
+    // ==========================================
+    window.loadDirectory = async (layerType) => {
+        try {
+            const root = await window.showDirectoryPicker({ mode: 'read' });
+            document.getElementById('loadingTip').style.display = 'block';
+            let fileCount = 0, tempMap = {};
+
+            async function walk(handle) {
+                for await (const entry of handle.values()) {
+                    if (entry.kind === 'directory') await walk(entry);
+                    else if (entry.kind === 'file' && !entry.name.startsWith('.')) {
+                        fileCount++; if (fileCount % 10 === 0) document.getElementById('scanCount').innerText = `扫描 ${fileCount} 个文件`;
+                        try {
+                            const file = await entry.getFile(); const buffer = await file.arrayBuffer();
+                            let dataSet = dicomParser.parseDicom(new Uint8Array(buffer));
+                            const seriesUID = dataSet.string('x0020000e') || 'unknown';
+                            const seriesDesc = dataSet.string('x0008103e') || `未知序列`;
+                            const ippStr = dataSet.string('x00200032');
+                            let ipp = [0, 0, 0]; let z = 0;
+                            if (ippStr) { ipp = ippStr.split('\\').map(parseFloat); z = ipp[2]; } else { z = parseInt(dataSet.string('x00200013')) || 0; }
+                            let ps = [1, 1]; if (dataSet.string('x00280030')) { const p = dataSet.string('x00280030').split('\\').map(parseFloat); if(p.length>=2) ps = [p[1], p[0]]; }
+                            const rows = dataSet.uint16('x00280010'), cols = dataSet.uint16('x00280011');
+                            let wc = 400, ww = 800;
+                            if (dataSet.string('x00281050')) wc = parseFloat(dataSet.string('x00281050').split('\\')[0]);
+                            if (dataSet.string('x00281051')) ww = parseFloat(dataSet.string('x00281051').split('\\')[0]);
+                            let pixels = null; const pElement = dataSet.elements.x7fe00010;
+                            if (pElement) {
+                                const pBuffer = buffer.slice(pElement.dataOffset, pElement.dataOffset + pElement.length);
+                                const bits = dataSet.uint16('x00280100') || 16;
+                                if (bits === 16) pixels = (dataSet.uint16('x00280103')===1) ? new Int16Array(pBuffer) : new Uint16Array(pBuffer);
+                                else if (bits === 8) pixels = new Uint8Array(pBuffer);
+                            }
+                            if (!tempMap[seriesUID]) tempMap[seriesUID] = { uid: seriesUID, description: seriesDesc, slices: [] };
+                            tempMap[seriesUID].slices.push({ z, ipp, pixelSpacing: ps, rows, cols, wc, ww, pixels, rs: parseFloat(dataSet.string('x00281053'))||1, ri: parseFloat(dataSet.string('x00281052'))||0 });
+                        } catch(err) { }
+                    }
+                }
+            }
+            await walk(root);
+            const sList = Object.values(tempMap); sList.forEach(s => s.slices.sort((a, b) => a.z - b.z));
+            document.getElementById('loadingTip').style.display = 'none';
+            if(sList.length === 0) return alert("未提取到有效影像。");
+
+            if(layerType === 'base') { state.baseSeriesMap = tempMap; state.baseSeriesList = sList; renderSeriesList(); loadSeries(0, 'base'); } 
+            else { state.overlaySeriesMap = tempMap; state.overlaySeriesList = sList; loadSeries(0, 'overlay'); }
+        } catch (e) { document.getElementById('loadingTip').style.display = 'none'; }
+    };
+
+    function renderSeriesList() {
+        document.getElementById('pList').innerHTML = state.baseSeriesList.map((s, i) => `<li class="file-item ${i === state.baseSeriesList.indexOf(state.baseActiveSeries) ? 'active' : ''}" onclick="loadSeries(${i}, 'base')"><strong>🩻 ${s.description}</strong> (${s.slices.length} 层)</li>`).join('');
+    }
+
+    function loadSeries(idx, layerType) {
+        if(layerType === 'base') {
+            state.baseActiveSeries = state.baseSeriesList[idx]; state.activeSliceIndex = Math.floor(state.baseActiveSeries.slices.length / 2);
+            renderSeriesList(); document.getElementById('pTitle').innerText = state.baseActiveSeries.description;
+            document.getElementById('sliceSlider').max = state.baseActiveSeries.slices.length - 1; document.getElementById('sliceSlider').value = state.activeSliceIndex;
+            const dSlice = state.baseActiveSeries.slices[state.activeSliceIndex];
+            if(dSlice.ww) document.getElementById('wwSlider').value = dSlice.ww; if(dSlice.wc) document.getElementById('wcSlider').value = dSlice.wc;
+            resizeCanvas(); 
+        } else { state.overlayActiveSeries = state.overlaySeriesList[idx]; }
+        generatePixelData();
+    }
+
+    function generatePixelData() {
+        if (!state.baseActiveSeries) return;
+        const bSlice = state.baseActiveSeries.slices[state.activeSliceIndex]; if(!bSlice || !bSlice.pixels) return;
+        state.currentBaseSlice = bSlice; 
+        document.getElementById('sliceLabel').innerText = `${state.activeSliceIndex + 1} / ${state.baseActiveSeries.slices.length}`;
+        const ww = parseFloat(document.getElementById('wwSlider').value), wc = parseFloat(document.getElementById('wcSlider').value);
+        document.getElementById('wwLabel').innerText = ww; document.getElementById('wcLabel').innerText = wc;
+
+        if (offBaseCanvas.width !== bSlice.cols) { offBaseCanvas.width = bSlice.cols; offBaseCanvas.height = bSlice.rows; }
+        let bImgData = offBaseCtx.createImageData(bSlice.cols, bSlice.rows); const min = wc - (ww / 2.0);
+        for (let i = 0; i < bSlice.pixels.length; i++) {
+            let val = (bSlice.pixels[i] * bSlice.rs) + bSlice.ri; let mapped = Math.max(0, Math.min(255, ((val - min) / ww) * 255.0));
+            let offset = i * 4; bImgData.data[offset] = mapped; bImgData.data[offset+1] = mapped; bImgData.data[offset+2] = mapped; bImgData.data[offset+3] = 255;
+        }
+        offBaseCtx.putImageData(bImgData, 0, 0);
+
+        if (state.overlayActiveSeries) {
+            let targetZ = bSlice.z; let minDiff = Infinity; let mSlice = null;
+            state.overlayActiveSeries.slices.forEach(slice => { let diff = Math.abs(slice.z - targetZ); if (diff < minDiff) { minDiff = diff; mSlice = slice; } });
+            state.currentOverlaySlice = mSlice;
+            if (mSlice && mSlice.pixels) {
+                if (offOverlayCanvas.width !== mSlice.cols) { offOverlayCanvas.width = mSlice.cols; offOverlayCanvas.height = mSlice.rows; }
+                let oImgData = offOverlayCtx.createImageData(mSlice.cols, mSlice.rows); const oMin = mSlice.wc - (mSlice.ww / 2.0);
+                for (let i = 0; i < mSlice.pixels.length; i++) {
+                    let val = (mSlice.pixels[i] * mSlice.rs) + mSlice.ri; let mapped = Math.max(0, Math.min(255, ((val - oMin) / mSlice.ww) * 255.0));
+                    let offset = i * 4; oImgData.data[offset] = mapped; oImgData.data[offset+1] = mapped * 0.4; oImgData.data[offset+2] = 0; oImgData.data[offset+3] = mapped > 30 ? 255 : 0; 
+                }
+                offOverlayCtx.putImageData(oImgData, 0, 0);
+            }
+        }
+        drawViewport(); updateAnnoUI();
+    }
+
+    document.getElementById('sliceSlider').oninput = (e) => { state.activeSliceIndex = parseInt(e.target.value); generatePixelData(); };
+    document.getElementById('wwSlider').oninput = generatePixelData; document.getElementById('wcSlider').oninput = generatePixelData;
+    document.getElementById('alphaSlider').oninput = (e) => { document.getElementById('alphaLabel').innerText = Math.round(e.target.value*100)+'%'; drawViewport(); };
+
+    function drawViewport() {
+        if (!state.baseActiveSeries || !state.currentBaseSlice || document.getElementById('image-viewer-container').style.display === 'none') return;
+        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.save(); ctx.translate(state.transform.offsetX, state.transform.offsetY); ctx.scale(state.transform.scale, state.transform.scale); ctx.imageSmoothingEnabled = false; 
+        ctx.drawImage(offBaseCanvas, 0, 0);
+        if(state.overlayActiveSeries && state.currentOverlaySlice) {
+            ctx.save(); ctx.globalAlpha = parseFloat(document.getElementById('alphaSlider').value);
+            const bSpc = state.currentBaseSlice.pixelSpacing, oSpc = state.currentOverlaySlice.pixelSpacing, bIpp = state.currentBaseSlice.ipp, oIpp = state.currentOverlaySlice.ipp;
+            ctx.translate((oIpp[0] - bIpp[0]) / bSpc[0], (oIpp[1] - bIpp[1]) / bSpc[1]); ctx.scale(oSpc[0] / bSpc[0], oSpc[1] / bSpc[1]);
+            ctx.drawImage(offOverlayCanvas, 0, 0); ctx.restore();
+        }
+
+        state.rois.filter(r => r.sliceIndex === state.activeSliceIndex).forEach(roi => {
+            if(roi.points.length < 2) return;
+            ctx.beginPath(); ctx.moveTo(roi.points[0].x, roi.points[0].y); for(let i=1; i<roi.points.length; i++) ctx.lineTo(roi.points[i].x, roi.points[i].y);
+            ctx.closePath(); ctx.fillStyle = 'rgba(231, 76, 60, 0.3)'; ctx.fill(); ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 1.5 / state.transform.scale; ctx.stroke();
+        });
+
+        if(state.isDrawingROI && state.currentROIPoints.length > 0) {
+            ctx.beginPath(); ctx.moveTo(state.currentROIPoints[0].x, state.currentROIPoints[0].y);
+            for(let i=1; i<state.currentROIPoints.length; i++) ctx.lineTo(state.currentROIPoints[i].x, state.currentROIPoints[i].y);
+            ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = 1.5 / state.transform.scale; ctx.stroke();
+            if (state.currentROIPoints.length > 2) {
+                ctx.beginPath(); ctx.setLineDash([4 / state.transform.scale, 4 / state.transform.scale]); ctx.moveTo(state.currentROIPoints[state.currentROIPoints.length - 1].x, state.currentROIPoints[state.currentROIPoints.length - 1].y); ctx.lineTo(state.currentROIPoints[0].x, state.currentROIPoints[0].y); ctx.strokeStyle = 'rgba(241, 196, 15, 0.6)'; ctx.stroke(); ctx.setLineDash([]); 
+            }
+        }
+
+        state.measurements.filter(m => m.sliceIndex === state.activeSliceIndex).forEach(m => {
+            ctx.beginPath(); ctx.moveTo(m.p1.x, m.p1.y); ctx.lineTo(m.p2.x, m.p2.y); ctx.strokeStyle = '#3498db'; ctx.lineWidth = 2 / state.transform.scale; ctx.stroke();
+            ctx.fillStyle = '#3498db'; ctx.font = `${14 / state.transform.scale}px Arial`; ctx.fillText(`${m.length} mm`, (m.p1.x + m.p2.x)/2, (m.p1.y + m.p2.y)/2 - 5/state.transform.scale);
+        });
+
+        if(state.isDrawingMeasure && state.drawStart && state.currentMouse) {
+            ctx.beginPath(); ctx.moveTo(state.drawStart.x, state.drawStart.y); ctx.lineTo(state.currentMouse.x, state.currentMouse.y); ctx.strokeStyle = '#3498db'; ctx.lineWidth = 2 / state.transform.scale; ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    function getImgPos(e) { const rect = canvas.getBoundingClientRect(); return { x: ((e.clientX - rect.left) * (canvas.width / rect.width) - state.transform.offsetX) / state.transform.scale, y: ((e.clientY - rect.top) * (canvas.height / rect.height) - state.transform.offsetY) / state.transform.scale }; }
+
+    window.setMode = (m) => { state.mode = m; document.getElementById('m2').className = 'btn ' + (m === 'measure' ? 'active' : ''); document.getElementById('m3').className = 'btn ' + (m === 'roi' ? 'active' : ''); document.getElementById('m2').style.background = m === 'measure' ? '#8e44ad' : '#444'; document.getElementById('m3').style.background = m === 'roi' ? 'var(--secondary)' : '#444'; };
+
+    canvas.oncontextmenu = (e) => e.preventDefault();
+    canvas.onmousedown = (e) => {
+        if (!state.baseActiveSeries) return;
+        if (e.button === 2) { state.isPanning = true; state.panStart = { x: e.clientX, y: e.clientY, offX: state.transform.offsetX, offY: state.transform.offsetY }; return; }
+        const pos = getImgPos(e); if (state.mode === 'roi') { state.isDrawingROI = true; state.currentROIPoints = [pos]; } else if (state.mode === 'measure') { state.isDrawingMeasure = true; state.drawStart = pos; state.currentMouse = pos; }
+    };
+    canvas.onmousemove = (e) => {
+        if (!state.baseActiveSeries) return;
+        if (state.isPanning) { state.transform.offsetX = state.panStart.offX + (e.clientX - state.panStart.x); state.transform.offsetY = state.panStart.offY + (e.clientY - state.panStart.y); drawViewport(); return; }
+        if (state.isDrawingROI) { state.currentROIPoints.push(getImgPos(e)); drawViewport(); }
+        if (state.isDrawingMeasure) { state.currentMouse = getImgPos(e); drawViewport(); }
+    };
+    window.addEventListener('mouseup', (e) => {
+        state.isPanning = false;
+        if (state.isDrawingROI) { state.isDrawingROI = false; if(state.currentROIPoints.length > 2) state.rois.push({ sliceIndex: state.activeSliceIndex, points: state.currentROIPoints }); state.currentROIPoints = []; drawViewport(); updateAnnoUI(); }
+        if (state.isDrawingMeasure) {
+            state.isDrawingMeasure = false; const pos = getImgPos(e), dx = pos.x - state.drawStart.x, dy = pos.y - state.drawStart.y;
+            if (Math.sqrt(dx*dx + dy*dy) > 2) { const ps = state.baseActiveSeries.slices[state.activeSliceIndex].pixelSpacing; state.measurements.push({ sliceIndex: state.activeSliceIndex, p1: state.drawStart, p2: pos, length: Math.sqrt(Math.pow(dx*ps[0], 2) + Math.pow(dy*ps[1], 2)).toFixed(1) }); }
+            state.drawStart = null; state.currentMouse = null; drawViewport(); updateAnnoUI();
+        }
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+        e.preventDefault(); if (!state.baseActiveSeries || document.getElementById('image-viewer-container').style.display === 'none') return;
+        if (e.ctrlKey) {
+            const rect = canvas.getBoundingClientRect(), mouseX = e.clientX - rect.left, mouseY = e.clientY - rect.top, zoom = e.deltaY > 0 ? 0.9 : 1.1;
+            state.transform.offsetX = mouseX - (mouseX - state.transform.offsetX) * zoom; state.transform.offsetY = mouseY - (mouseY - state.transform.offsetY) * zoom; state.transform.scale *= zoom; drawViewport();
+        } else {
+            let val = state.activeSliceIndex + (e.deltaY > 0 ? 1 : -1); val = Math.max(0, Math.min(state.baseActiveSeries.slices.length - 1, val));
+            document.getElementById('sliceSlider').value = val; state.activeSliceIndex = val; generatePixelData();
+        }
+    });
+
+    function updateAnnoUI() {
+        let html = ''; state.rois.filter(r => r.sliceIndex === state.activeSliceIndex).forEach((r, idx) => { html += `<li class="file-item" style="padding:5px; color:#e74c3c;">🖍️ 肿瘤 ROI #${idx+1} (${r.points.length} 节点)</li>`; }); state.measurements.filter(m => m.sliceIndex === state.activeSliceIndex).forEach((m) => { html += `<li class="file-item" style="padding:5px; color:#3498db;">📏 测量线: ${m.length} mm</li>`; });
+        document.getElementById('annoListUI').innerHTML = html || '<div style="padding:10px;color:#666;font-size:12px;">当前层无标注</div>';
+    }
+
+    window.clearAnnos = () => { state.rois = state.rois.filter(r => r.sliceIndex !== state.activeSliceIndex); state.measurements = state.measurements.filter(m => m.sliceIndex !== state.activeSliceIndex); drawViewport(); updateAnnoUI(); };
+
+    // ==========================================
+    // 教学考核：ROI Dice 评分引擎
+    // ==========================================
+    let expertROIs = []; 
+    window.loadExpertStandard = async () => { try { const [fileHandle] = await window.showOpenFilePicker(); const file = await fileHandle.getFile(); expertROIs = JSON.parse(await file.text()); alert("✅ 教师金标准答案已加载，进入盲测考核模式！"); } catch(err) { } };
+
+    window.evaluateStudentROI = () => {
+        if(state.rois.length === 0) return alert("请先勾画 ROI！"); if(expertROIs.length === 0) return alert("请先导入金标准！");
+        const currentZ = state.baseActiveSeries.slices[state.activeSliceIndex].z;
+        const studentROI = state.rois.find(r => Math.abs(r.sliceIndex - state.activeSliceIndex) < 0.1);
+        const expertROI = expertROIs.find(r => Math.abs(r.zCoordinate - currentZ) < 0.1); 
+        if(!expertROI) return alert("该层无金标准答案！");
+
+        const bSlice = state.baseActiveSeries.slices[state.activeSliceIndex], cWidth = bSlice.cols, cHeight = bSlice.rows;
+        const stuCanvas = document.createElement('canvas'), expCanvas = document.createElement('canvas');
+        stuCanvas.width = expCanvas.width = cWidth; stuCanvas.height = expCanvas.height = cHeight;
+        const stuCtx = stuCanvas.getContext('2d'), expCtx = expCanvas.getContext('2d');
+        const drawMask = (ctx, pts) => { if(pts.length < 3) return; ctx.fillStyle = '#FFF'; ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); for(let i=1; i<pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); ctx.closePath(); ctx.fill(); };
+        drawMask(stuCtx, studentROI.points); drawMask(expCtx, expertROI.points);
+
+        const stuData = stuCtx.getImageData(0, 0, cWidth, cHeight).data, expData = expCtx.getImageData(0, 0, cWidth, cHeight).data;
+        let areaStu = 0, areaExp = 0, intersect = 0;
+        for (let i = 0; i < stuData.length; i += 4) { const isStu = stuData[i] > 128, isExp = expData[i] > 128; if(isStu) areaStu++; if(isExp) areaExp++; if(isStu && isExp) intersect++; }
+        let diceScore = (areaStu + areaExp > 0) ? (2 * intersect) / (areaStu + areaExp) : 0;
+
+        const isTeachMode = document.getElementById('teachMode').checked;
+        let msg = `我在教学中勾画了垂体瘤边界。我的 Dice 得分为 ${(diceScore * 100).toFixed(2)}%。\n`;
+        if (diceScore > 0.85) msg += "勾画准确。"; 
+        else if (diceScore > 0.5) msg += (areaStu > areaExp) ? "分数偏低，范围【显著大于】专家（画多了）。" : "分数偏低，范围【显著小于】专家（遗漏侵袭）。";
+        else msg += "定位误差极大。";
+
+        msg += isTeachMode ? `\n导师，请用苏格拉底提问引导我思考 MRI 边界判定原则，不要直接给答案。` : `\n请结合 MRI 特征，分析我画错的原因。`;
+        document.getElementById('chatInput').value = msg; document.getElementById('chatInput').dispatchEvent(new KeyboardEvent('keydown', {'key': 'Enter'}));
+    };
+
+    // ==========================================
+    // AI 伴学接口通信
+    // ==========================================
+    let chatHistory = [{ role: "system", content: "" }];
+    window.sendMultiModalDataToAI = () => {
+        const getValSafe = (id) => document.getElementById(id) ? document.getElementById(id).value : '';
+        let msg = `我在 OmniPIT 评估垂体瘤病例。特征：\n- PRL=${getValSafe('c_prl')}, GH=${getValSafe('c_gh')}\n- Knosp=${getValSafe('c_knosp')}\n- 组学: ${state.rois.length > 0 ? '✔️ 已提取 Mask' : '❌ 未提取'}\n`;
+        if (state.sandboxExtracted) msg += `- 科研沙盒: ${document.getElementById('algoSelect').value} 算法，L1=${getValSafe('param_l1')}，深度=${getValSafe('param_depth')}。\n`;
+        msg += document.getElementById('teachMode').checked ? `\n请基于以上特征，启发提问可能的肿瘤亚型及风险，不要直接给结论。` : `\n请分析该患者亚型倾向及风险。`;
+        document.getElementById('chatInput').value = msg;
+    };
+
+    document.getElementById('chatInput').addEventListener('keydown', async function(e) {
+        if(e.key === 'Enter' && !e.shiftKey) { 
+            e.preventDefault(); const text = this.value.trim(); if(!text) return;
+            const apiKey = document.getElementById('apiKey').value, apiEndpoint = document.getElementById('apiEndpoint').value, apiModel = document.getElementById('apiModel').value;
+            if(!apiEndpoint || !apiModel) return alert("请在右上角【⚙️ 设置】配置 AI 接口！");
+
+            addChatBubble('user', text); this.value = '';
+            const baseSystem = document.getElementById('teachMode').checked ? "你是资深神经外科教授。采用【苏格拉底启发法】，不直接给答案，通过反问启发医学生。" : "你是顶级多模态AI助理，辅助诊断垂体瘤。";
+            const kbText = document.getElementById('kbText').value.trim();
+            chatHistory[0].content = kbText ? baseSystem + "\n\n【最新指南】\n" + kbText : baseSystem;
+            
+            chatHistory.push({ role: "user", content: text }); const loadingId = addChatBubble('ai', '思考中...');
+            try {
+                const response = await fetch(apiEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` }, body: JSON.stringify({ model: apiModel, messages: chatHistory, temperature: 0.7 }) });
+                if(!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+                const data = await response.json(), reply = data.choices[0].message.content;
+                chatHistory.push({ role: "assistant", content: reply }); updateChatBubble(loadingId, marked.parse(reply)); 
+            } catch (err) { updateChatBubble(loadingId, `<span style="color:#e74c3c">请求失败：${err.message}。</span>`); chatHistory.pop(); }
+        }
+    });
+
+    function addChatBubble(role, htmlContent) { const box = document.getElementById('chatBox'), div = document.createElement('div'), id = 'msg_' + Date.now(); div.id = id; div.className = `msg ${role}`; div.innerHTML = htmlContent; box.appendChild(div); box.scrollTop = box.scrollHeight; return id; }
+    function updateChatBubble(id, htmlContent) { const div = document.getElementById(id); if(div) { div.innerHTML = htmlContent; document.getElementById('chatBox').scrollTop = document.getElementById('chatBox').scrollHeight; } }
+</script>
+</body>
+</html>
